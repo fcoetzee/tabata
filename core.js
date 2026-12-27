@@ -18,7 +18,7 @@ export const repKey = (block, ex) => block + '|' + ex;
 
 // All the workout's blocks, each holding only the exercises in it. Empty blocks dropped.
 // e.w maps workout -> repetitions in it: 0 means the sheet's repetitions, x > 0 ("1 (x)" in the sheet) means x.
-// pick: the user's rep choices for this workout, repKey -> 1..3 (absent = the workout's own count).
+// pick: the user's rep choices for this workout, repKey -> 0..3 (absent = the workout's own count; 0 = left out).
 // Each exercise gets defReps (the sheet's count, or x from "1 (x)" in the workout column) and reps
 // (the count to run); sheetReps is set when reps differs from the sheet's count.
 export function workoutBlocks(data, workout, cfg = CFG, pick = {}) {
@@ -30,7 +30,7 @@ export function workoutBlocks(data, workout, cfg = CFG, pick = {}) {
         const x = noTime ? { ...e, ...cfg.fallback, noTime: true } : { ...e };
         const sheet = x.reps;
         x.defReps = e.w[workout] > 0 ? e.w[workout] : sheet;
-        x.reps = pick[repKey(b.name, e.name)] || x.defReps;
+        x.reps = pick[repKey(b.name, e.name)] ?? x.defReps;
         if (x.reps !== sheet) x.sheetReps = sheet;
         return x;
       }),
@@ -45,14 +45,16 @@ export function workoutBlocks(data, workout, cfg = CFG, pick = {}) {
 //   work   one repetition
 //   rest   the exercise's pause between its repetitions (rep = the repetition that follows)
 //   done   end
+// Exercises set to 0 reps are left out, and so is a block with none left.
 // A workout starts at its first lead: after the Start button you move within leadIn seconds.
 export function timeline(blocks, on = blocks.map(() => true), cfg = CFG) {
   const seg = [];
   blocks.forEach((b, bi) => {
-    if (!on[bi]) return;
+    const run = b.ex.map((e, ei) => ({ e, ei })).filter(x => x.e.reps > 0);
+    if (!on[bi] || !run.length) return;
     seg.push({ kind: 'block', bi, dur: Math.max(0, cfg.blockPause - cfg.leadIn) });
-    b.ex.forEach((e, ei) => {
-      seg.push({ kind: 'lead', bi, ei, rep: 1, dur: ei === 0 ? cfg.leadIn : Math.max(cfg.leadIn, b.ex[ei - 1].pause) });
+    run.forEach(({ e, ei }, k) => {
+      seg.push({ kind: 'lead', bi, ei, rep: 1, dur: k === 0 ? cfg.leadIn : Math.max(cfg.leadIn, run[k - 1].e.pause) });
       for (let r = 1; r <= e.reps; r++) {
         seg.push({ kind: 'work', bi, ei, rep: r, dur: Math.round(e.min * 60) });
         if (r < e.reps && e.pause > 0) seg.push({ kind: 'rest', bi, ei, rep: r + 1, dur: e.pause });

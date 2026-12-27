@@ -4,13 +4,13 @@ import {
 import { DATA } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
 db.workout = DATA.workouts.includes(db.workout) ? db.workout : DATA.workouts[0];
 db.off = db.off || {};    // workout -> names of unticked blocks
-db.reps = db.reps || {};  // workout -> { repKey(block, exercise): 1..3 } where the user changed the rep count
+db.reps = db.reps || {};  // workout -> { repKey(block, exercise): 0..3 } where the user changed the rep count
 db.cfg = db.cfg || {};
 db.log = db.log || [];    // sessions: { start, end, workout, blocks, reps: [{ block, ex, rep, planned, worked, done, at }] }
 const DEFAULTS = { ...CFG };
@@ -90,9 +90,10 @@ function rebuild() {
   ST.endAt = now() + ST.left;
 }
 
-// 1 | 2 | 3 rep buttons for exercise ei of block bi; the workout's own count is outlined dashed.
+// 0 | 1 | 2 | 3 rep buttons for exercise ei of block bi (0 = leave it out); the workout's own count is outlined dashed.
+const repLine = e => (e.reps ? `${e.reps} × ${e.min} min` : 'left out') + (e.sheetReps ? ` (normally ${e.sheetReps})` : '');
 const repBtns = (bi, ei, e) => `<span class="reps" role="group" aria-label="Reps for ${esc(e.name)}">`
-  + [1, 2, 3].map(n => `<button data-rep="${n}" data-rbi="${bi}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('') + '</span>';
+  + [0, 1, 2, 3].map(n => `<button data-rep="${n}" data-rbi="${bi}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('') + '</span>';
 
 function nextName() {
   const t = ST.seg[skipFrom(ST.seg, ST.i)];
@@ -256,8 +257,8 @@ function render() {
       + `<button class="tick" role="checkbox" aria-checked="${ST.on[bi]}" data-tick="${bi}" aria-label="Run ${esc(b.name)}"><i>${ST.on[bi] ? '✓' : ''}</i></button>`
       + `<button class="go" data-bi="${bi}"><span><span class="nm">${esc(b.name)}</span><span class="sb">${b.ex.length} exercise${b.ex.length > 1 ? 's' : ''}</span></span></button>`
       + `<span class="tm">${mmss(blockSecs(bi))}</span></div>`
-      + b.ex.map((e, ei) => `<div class="wkEx${ST.on[bi] ? '' : ' off'}"><button class="go" data-bi="${bi}" data-ei="${ei}"><span><span class="nm">${esc(e.name)}</span>`
-        + `<span class="sb">${e.reps} × ${e.min} min${e.sheetReps ? ` (normally ${e.sheetReps})` : ''}</span></span></button>${repBtns(bi, ei, e)}</div>`).join('')).join(''));
+      + b.ex.map((e, ei) => `<div class="wkEx${ST.on[bi] && e.reps ? '' : ' off'}"><button class="go" data-bi="${bi}" data-ei="${ei}"><span><span class="nm">${esc(e.name)}</span>`
+        + `<span class="sb">${repLine(e)}</span></span></button>${repBtns(bi, ei, e)}</div>`).join('')).join(''));
     setPaused('wk');
     return;
   }
@@ -269,8 +270,8 @@ function render() {
     $('blkClock').textContent = s.kind === 'block' ? mmss(ST.left + CFG.leadIn) : '';   // time until work starts
     const sel = s.ei ?? 0;
     setList('exList', db.workout + '|' + s.bi + '|' + sel + '|' + b.ex.map(e => e.reps).join(), () => b.ex.map((e, ei) =>
-      `<div class="exRow"><button data-ei="${ei}" aria-pressed="${ei === sel}" class="go${s.ei != null && ei < s.ei ? ' past' : ''}"><span class="dot"></span><span><span class="nm">${esc(e.name)}</span>`
-      + `<span class="sb">${e.reps} × ${e.min} min${e.sheetReps ? ` (normally ${e.sheetReps})` : ''} · rest ${e.pause} s${e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : ''}</span>`
+      `<div class="exRow"><button data-ei="${ei}" aria-pressed="${ei === sel}" class="go${(s.ei != null && ei < s.ei) || !e.reps ? ' past' : ''}"><span class="dot"></span><span><span class="nm">${esc(e.name)}</span>`
+      + `<span class="sb">${repLine(e)}${e.reps ? ` · rest ${e.pause} s` : ''}${e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : ''}</span>`
       + `<span class="sb">${esc(e.focus)}</span></span></button>`
       + repBtns(s.bi, ei, e) + '</div>').join(''));
     setPaused('blk');
@@ -360,12 +361,15 @@ $('blkList').addEventListener('click', ev => {
   const b = ev.target.closest('[data-bi]'); if (!b) return;
   const bi = +b.dataset.bi;
   if (!ST.on[bi]) toggleBlock(bi);   // tapping an unticked block's name ticks it and starts there
-  go(b.dataset.ei != null ? exerciseIndex(ST.seg, bi, +b.dataset.ei) : blockLead(ST.seg, bi));
+  const i = b.dataset.ei != null ? exerciseIndex(ST.seg, bi, +b.dataset.ei) : blockLead(ST.seg, bi);
+  if (i >= 0) go(i);   // not if it is left out (0 reps)
 });
 $('exList').addEventListener('click', ev => {
   const r = ev.target.closest('[data-rep]');
   if (r) return setReps(cur().bi, +r.dataset.ei, +r.dataset.rep);
-  const b = ev.target.closest('button'); if (b) go(exerciseIndex(ST.seg, cur().bi, +b.dataset.ei));
+  const b = ev.target.closest('button'); if (!b) return;
+  const i = exerciseIndex(ST.seg, cur().bi, +b.dataset.ei);
+  if (i >= 0) go(i);
 });
 for (const v of ['wk', 'blk', 'ex']) {
   $(v + 'Pause').onclick = () => { audio(); ST.paused ? resume() : pause(); };
