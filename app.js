@@ -1,0 +1,350 @@
+import {
+  CFG, EDIT, workoutBlocks, timeline, startIndex, total, exerciseIndex, blockLead, skipFrom, skipBlock, ending, logCsv, mmss, minutes,
+} from './core.js';
+import { DATA } from './data.js';
+
+const $ = id => document.getElementById(id);
+const APP_VERSION = 'v3';
+const LS = 'tabata.v1';
+let db;
+try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
+db.workout = DATA.workouts.includes(db.workout) ? db.workout : DATA.workouts[0];
+db.off = db.off || {};    // workout -> names of unticked blocks
+db.cfg = db.cfg || {};
+db.log = db.log || [];    // sessions: { start, end, workout, blocks, reps: [{ block, ex, rep, planned, worked, done, at }] }
+const DEFAULTS = { ...CFG };
+for (const [k] of EDIT) if (Number.isFinite(db.cfg[k])) CFG[k] = db.cfg[k];
+const save = () => { try { localStorage.setItem(LS, JSON.stringify(db)); } catch { /* storage full or blocked */ } };
+// ?speed=20 runs the clock 20x faster (for testing the flow).
+const SPEED = +new URLSearchParams(location.search).get('speed') || 1;
+const now = () => performance.now() * SPEED / 1000;
+const pad = n => String(n).padStart(2, '0');
+const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- sound ----------
+let ac = null;
+function audio() {
+  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function beep() {
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = 1000;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + 0.2);
+}
+// Boxing-ring bell: inharmonic partials with a long decay. Start: one strike. End: three.
+function strike(t) {
+  const a = audio();
+  for (const [k, amp] of [[1, 1], [2.76, 0.5], [5.4, 0.25], [8.93, 0.12]]) {
+    const o = a.createOscillator(), g = a.createGain(), d = 2.4 / (1 + k * 0.5);
+    o.frequency.value = 830 * k;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4 * amp, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.05);
+  }
+}
+function bell(kind) {
+  const t = audio().currentTime + 0.02;
+  if (kind === 'end') for (let i = 0; i < 3; i++) strike(t + i * 0.3); else strike(t);
+}
+function speak(text) {
+  if (!('speechSynthesis' in window) || !text) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+const hush = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); };
+
+// ---------- state ----------
+// blocks: all of the workout's blocks; on: which are ticked; seg: the ticked ones as timed segments
+// (core.js timeline); i: current segment. view: the screen showing; it follows the segment while
+// running and stays where Up put it while paused.
+const ST = { blocks: [], on: [], seg: [], i: 0, left: 0, endAt: 0, started: false, paused: true, view: 'home', lastBeep: null, sess: null, work: null, last: 0 };
+let wake = null;
+const lockScreen = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ST.started && !ST.paused) lockScreen(); });
+
+const cur = () => ST.seg[ST.i];
+const exOf = s => ST.blocks[s.bi].ex[s.ei];
+const viewFor = s => (s.kind === 'block' ? 'blk' : s.kind === 'done' ? 'done' : 'ex');
+
+function build() {
+  const off = db.off[db.workout] || [];
+  ST.blocks = workoutBlocks(DATA, db.workout);
+  ST.on = ST.blocks.map(b => !off.includes(b.name));
+  ST.seg = timeline(ST.blocks, ST.on);
+}
+// After a tick change: rebuild, keeping the place in the workout.
+function rebuild() {
+  const s = cur(), left = ST.left;
+  build();
+  if (!s) { ST.i = startIndex(ST.seg); return; }
+  let j = ST.seg.findIndex(t => t.kind === s.kind && t.bi === s.bi && t.ei === s.ei && t.rep === s.rep);
+  const same = j >= 0;
+  if (!same) j = ST.seg.findIndex(t => t.kind === 'lead' && t.bi > s.bi);   // its block was unticked
+  ST.i = j < 0 ? ST.seg.length - 1 : j;
+  ST.left = same ? left : ST.seg[ST.i].dur;
+  ST.endAt = now() + ST.left;
+}
+
+function nextName() {
+  const t = ST.seg[skipFrom(ST.seg, ST.i)];
+  if (t.kind === 'lead') return (t.ei === 0 ? ST.blocks[t.bi].name + ': ' : '') + exOf(t).name;
+  return 'End of workout';
+}
+
+// ---------- log ----------
+function startSession() {
+  ST.sess = { start: stamp(), end: null, workout: db.workout, blocks: ST.blocks.filter((b, bi) => ST.on[bi]).map(b => b.name), reps: [] };
+  db.log.push(ST.sess); save();
+}
+function closeWork(done) {   // log the repetition being worked, if any
+  const w = ST.work; ST.work = null;
+  if (!w || !ST.sess) return;
+  ST.sess.reps.push({ block: w.block, ex: w.ex, rep: w.rep, planned: w.planned, worked: Math.round(w.worked), done, at: stamp() });
+  save();
+}
+function endSession() {
+  closeWork(false);
+  if (!ST.sess) return;
+  ST.sess.end = stamp();
+  if (!ST.sess.reps.length) db.log = db.log.filter(x => x !== ST.sess);
+  ST.sess = null; save();
+}
+
+// ---------- running ----------
+// byButton: Start, a tap or Skip. Lands on a get-ready, shortened to CFG.leadIn.
+function enter(i, { byButton = false } = {}) {
+  if (ST.work) closeWork(false);
+  ST.i = i;
+  const s = cur();
+  const dur = byButton && s.kind === 'lead' ? Math.min(s.dur, CFG.leadIn) : s.dur;
+  ST.left = dur; ST.endAt = now() + dur; ST.lastBeep = null;
+  if (!ST.paused) ST.view = viewFor(s);
+  const b = ST.blocks[s.bi];
+  if (s.kind === 'block') {
+    // The first exercise is announced here, so its get-ready that follows has no speech over the beeps.
+    const e = b.ex[0];
+    speak(`${b.name}. ${b.ex.length} exercise${b.ex.length > 1 ? 's' : ''}. First: ${e.name}. Focus: ${e.focus || 'none set'}.`);
+  } else if (s.kind === 'lead') {
+    const e = exOf(s);
+    if (byButton || s.ei > 0) speak(`${byButton && s.ei === 0 ? b.name + '. ' : ''}${e.name}. Focus: ${e.focus || 'none set'}.`);
+  } else if (s.kind === 'work') {
+    ST.work = { block: b.name, ex: exOf(s).name, rep: s.rep, planned: s.dur, worked: 0 };
+  } else if (s.kind === 'rest') speak('Rest.');
+  else if (s.kind === 'done') {
+    speak('Workout complete.');
+    endSession();
+    ST.started = false; ST.paused = true; ST.view = 'done';
+    if (wake) wake.release().catch(() => {});
+  }
+  render();
+}
+function go(i) {   // a button that starts or moves the workout: run from the get-ready at i
+  audio();
+  if (!ST.started) { ST.started = true; startSession(); lockScreen(); }
+  ST.paused = false;
+  enter(i, { byButton: true });
+}
+function pause() {
+  if (ST.paused) return;
+  ST.left = Math.max(0, ST.endAt - now()); ST.paused = true;
+  hush(); render();
+}
+function resume() {
+  if (!ST.started) return go(ST.i);
+  ST.paused = false; ST.endAt = now() + ST.left; ST.view = viewFor(cur());
+  render();
+}
+function skip() {
+  const j = ST.view === 'ex' ? skipFrom(ST.seg, ST.i) : skipBlock(ST.seg, ST.i);
+  if (!ST.started) { ST.i = j; return render(); }   // before the start: move the start point
+  const wasPaused = ST.paused;
+  ST.paused = false; enter(j, { byButton: true });
+  if (wasPaused) pause();
+}
+function up() {
+  if (ST.view === 'ex') { pause(); ST.view = 'blk'; }
+  else if (ST.view === 'blk') { pause(); ST.view = 'wk'; }
+  else if (ST.view === 'wk') {
+    // Leaving a started workout takes a second tap within 3 s.
+    if (ST.started && !(ST.leaveAt && performance.now() - ST.leaveAt < 3000)) {
+      ST.leaveAt = performance.now(); $('wkUp').textContent = 'Up again to leave'; pause();
+      setTimeout(() => { ST.leaveAt = 0; $('wkUp').textContent = 'Up'; }, 3000);
+      return;
+    }
+    ST.leaveAt = 0; $('wkUp').textContent = 'Up';
+    pause(); endSession(); ST.started = false; ST.view = 'home'; hush();
+  }
+  render();
+}
+
+function tick() {
+  const t = now(), dt = t - ST.last; ST.last = t;
+  if (ST.started && !ST.paused) {
+    if (ST.work) ST.work.worked += dt;
+    const s = cur(), left = ST.endAt - t, end = ending(s);
+    ST.left = left;
+    const whole = Math.ceil(left);
+    if (end && whole >= 1 && whole <= CFG.beeps && whole !== ST.lastBeep) { ST.lastBeep = whole; beep(); }
+    if (left <= 0) {
+      if (end) bell(end);
+      if (s.kind === 'work') closeWork(true);
+      enter(ST.i + 1);
+      return;
+    }
+  }
+  render();
+}
+
+// ---------- screens ----------
+const memo = {};   // rebuild a list only when it changes: a rebuild under the finger swallows the tap
+function setList(id, key, html) { if (memo[id] !== key) { memo[id] = key; $(id).innerHTML = html(); } }
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
+const leftNow = () => (ST.started ? total(ST.seg, ST.i) - (cur().dur - Math.max(0, ST.left)) : total(ST.seg, ST.i));
+const blockSecs = bi => timeline([ST.blocks[bi]]).slice(1).reduce((a, s) => a + s.dur, 0);
+
+function renderHome() {
+  setList('wkList', db.workout + JSON.stringify(db.off) + CFG.blockPause + CFG.leadIn, () => DATA.workouts.map(w => {
+    const b = workoutBlocks(DATA, w), off = db.off[w] || [], on = b.map(x => !off.includes(x.name));
+    const n = b.filter((x, i) => on[i]).reduce((a, x) => a + x.ex.length, 0), nb = on.filter(Boolean).length;
+    return `<button data-w="${esc(w)}" aria-pressed="${w === db.workout}"><span class="dot"></span><span><span class="nm">${esc(w)}</span>`
+      + `<span class="sb">${nb} of ${b.length} blocks · ${n} exercises</span></span><span class="tm">${minutes(total(timeline(b, on)))}</span></button>`;
+  }).join(''));
+  $('cfgLine').textContent = `Gap between blocks ${CFG.blockPause} s · get ready ${CFG.leadIn} s after a button · beeps in the last ${CFG.beeps} s`;
+}
+function renderSettings() {
+  setList('setList', JSON.stringify(CFG), () => EDIT.map(([k, lab, , , , u]) =>
+    `<div class="kv"><span>${lab}</span><span class="step"><button data-k="${k}" data-d="-1" aria-label="Less">−</button><b>${CFG[k]}${u ? ' ' + u : ''}</b><button data-k="${k}" data-d="1" aria-label="More">+</button></span></div>`).join(''));
+}
+function renderHistory() {
+  const L = db.log.slice().reverse();
+  setList('histList', db.log.map(x => x.start + x.reps.length).join(), () => L.length ? L.map(ss => {
+    const worked = ss.reps.reduce((a, r) => a + r.worked, 0), done = ss.reps.filter(r => r.done).length;
+    return `<div class="hist"><div><span class="nm">${esc(ss.start.slice(0, 16))} · ${esc(ss.workout)}</span>`
+      + `<span class="sb">${minutes(worked)} worked · ${done} of ${ss.reps.length} reps completed · ${esc(ss.blocks.join(', '))}</span></div>`
+      + `<button class="del" data-start="${esc(ss.start)}" aria-label="Delete">×</button></div>`;
+  }).join('') : '<div class="hist"><div class="mu">No workouts yet.</div></div>');
+  $('histSum').textContent = `${db.log.length} workout${db.log.length === 1 ? '' : 's'}`;
+}
+
+function setPaused(id) {
+  $(id).classList.toggle('paused', ST.started && ST.paused);
+  $(id + 'Pause').textContent = !ST.started ? 'Start' : ST.paused ? 'Resume' : 'Pause';
+}
+
+function render() {
+  show(ST.view);
+  if (ST.view === 'home') return renderHome();
+  if (ST.view === 'set') return renderSettings();
+  if (ST.view === 'hist') return renderHistory();
+  if (ST.view === 'done') { $('doneLine').textContent = `${db.workout} · ${minutes(total(ST.seg))}`; return; }
+  const s = cur(), all = Math.max(1, total(ST.seg)), frac = 1 - leftNow() / all;
+  const left = `${mmss(leftNow())} left`;
+  if (ST.view === 'wk') {
+    $('wkName').textContent = db.workout; $('wkLeft').textContent = left; $('wkBar').style.width = frac * 100 + '%';
+    $('wkTot').textContent = minutes(all);
+    setList('blkList', db.workout + '|' + s.bi + '|' + ST.on.join(), () => ST.blocks.map((b, bi) =>
+      `<div class="wkRow${ST.on[bi] ? '' : ' off'}${bi === s.bi ? ' cur' : ''}">`
+      + `<button class="tick" role="checkbox" aria-checked="${ST.on[bi]}" data-tick="${bi}" aria-label="Run ${esc(b.name)}"><i>${ST.on[bi] ? '✓' : ''}</i></button>`
+      + `<button class="go" data-bi="${bi}"><span><span class="nm">${esc(b.name)}</span><span class="sb">${b.ex.map(e => esc(e.name)).join(' · ')}</span></span></button>`
+      + `<span class="tm">${mmss(blockSecs(bi))}</span></div>`).join(''));
+    setPaused('wk');
+    return;
+  }
+  const b = ST.blocks[s.bi];
+  if (ST.view === 'blk') {
+    $('blkPos').textContent = `Block ${ST.on.slice(0, s.bi + 1).filter(Boolean).length} of ${ST.on.filter(Boolean).length}`;
+    $('blkLeft').textContent = left; $('blkBar').style.width = frac * 100 + '%';
+    $('blkName').textContent = b.name;
+    $('blkClock').textContent = s.kind === 'block' ? mmss(ST.left + CFG.leadIn) : '';   // time until work starts
+    const sel = s.ei ?? 0;
+    setList('exList', db.workout + '|' + s.bi + '|' + sel, () => b.ex.map((e, ei) =>
+      `<button data-ei="${ei}" aria-pressed="${ei === sel}" class="${s.ei != null && ei < s.ei ? 'past' : ''}"><span class="dot"></span><span><span class="nm">${esc(e.name)}</span>`
+      + `<span class="sb">${e.reps} × ${e.min} min${e.sheetReps ? ` (normally ${e.sheetReps})` : ''} · rest ${e.pause} s${e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : ''}</span>`
+      + `<span class="sb">${esc(e.focus)}</span></span></button>`).join(''));
+    setPaused('blk');
+    return;
+  }
+  const e = exOf(s);
+  $('ex').className = `screen run on k-${s.kind}` + (ST.started && ST.paused ? ' paused' : '');
+  $('exPos').textContent = `${b.name} · ${s.ei + 1} of ${b.ex.length}`;
+  $('exLeft').textContent = left; $('exBar').style.width = frac * 100 + '%';
+  $('exPhase').textContent = s.kind === 'lead' ? 'Get ready' : s.kind === 'work' ? 'Work' : 'Rest';
+  $('exClock').textContent = s.kind === 'lead' && ST.left <= 60 ? String(Math.max(0, Math.ceil(ST.left))) : mmss(ST.left);
+  $('exName').textContent = e.name;
+  $('exFocus').textContent = e.focus;
+  $('exRep').innerHTML = `Rep ${s.rep} of ${e.reps}${e.sheetReps ? ` (normally ${e.sheetReps})` : ''} · ${e.min} min each` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
+  $('exNext').textContent = s.kind === 'work' && s.rep < e.reps ? `Then rest ${e.pause} s` : s.kind === 'work' ? `Next: ${nextName()}` : '';
+  $('exPause').textContent = ST.paused ? 'Resume' : 'Pause';
+}
+
+// ---------- wiring ----------
+function openWorkout() {
+  audio();
+  build();
+  ST.i = startIndex(ST.seg); ST.started = false; ST.paused = true; ST.view = 'wk';
+  ST.left = ST.seg[ST.i].dur;
+  render();
+}
+function toggleBlock(bi) {
+  const name = ST.blocks[bi].name, off = new Set(db.off[db.workout] || []);
+  if (off.has(name)) off.delete(name); else off.add(name);
+  db.off[db.workout] = [...off]; save();
+  rebuild();
+  render();
+}
+function download(name, text) {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    $('histNote').textContent = `Saved ${name}. If nothing downloaded, use Copy CSV.`;
+  } catch { $('histNote').textContent = 'Download blocked here: use Copy CSV.'; }
+}
+
+$('appVer').textContent = APP_VERSION;
+$('wkList').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; db.workout = b.dataset.w; save(); renderHome(); });
+$('openWk').onclick = openWorkout;
+$('openSet').onclick = () => { ST.view = 'set'; render(); };
+$('openHist').onclick = () => { ST.view = 'hist'; $('histNote').textContent = ''; render(); };
+$('setBack').onclick = $('histBack').onclick = () => { ST.view = 'home'; render(); };
+$('setReset').onclick = () => { for (const [k] of EDIT) CFG[k] = DEFAULTS[k]; db.cfg = {}; save(); render(); };
+$('setList').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  const [k, , lo, hi, st] = EDIT.find(x => x[0] === b.dataset.k);
+  CFG[k] = Math.min(hi, Math.max(lo, CFG[k] + st * +b.dataset.d)); db.cfg[k] = CFG[k]; save(); render();
+});
+$('histList').addEventListener('click', ev => {
+  const b = ev.target.closest('.del'); if (!b) return;
+  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Delete?'; setTimeout(() => { b.dataset.armed = ''; b.textContent = '×'; }, 3000); return; }
+  db.log = db.log.filter(x => x.start !== b.dataset.start); save(); render();
+});
+$('histCsv').onclick = () => download(`tabata-log-${stamp().slice(0, 16).replace(/[ :]/g, '-')}.csv`, logCsv(db.log));
+$('histCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(logCsv(db.log)); $('histNote').textContent = 'Copied: paste into a spreadsheet or a file.'; }
+  catch { $('histNote').textContent = 'Copy was refused here.'; }
+};
+$('blkList').addEventListener('click', ev => {
+  const t = ev.target.closest('[data-tick]');
+  if (t) return toggleBlock(+t.dataset.tick);
+  const b = ev.target.closest('[data-bi]'); if (!b) return;
+  const bi = +b.dataset.bi;
+  if (!ST.on[bi]) toggleBlock(bi);   // tapping an unticked block's name ticks it and starts there
+  go(blockLead(ST.seg, bi));
+});
+$('exList').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) go(exerciseIndex(ST.seg, cur().bi, +b.dataset.ei)); });
+for (const v of ['wk', 'blk', 'ex']) {
+  $(v + 'Pause').onclick = () => { audio(); ST.paused ? resume() : pause(); };
+  $(v + 'Skip').onclick = skip;
+  $(v + 'Up').onclick = up;
+}
+$('doneBack').onclick = () => { ST.view = 'home'; render(); };
+window.addEventListener('pagehide', () => { if (ST.sess) { closeWork(false); ST.sess.end = stamp(); save(); } });
+ST.last = now();
+render();
+setInterval(tick, 100);
+window.__tb = { ST, DATA, CFG, db };
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

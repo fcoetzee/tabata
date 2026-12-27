@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E1116">
+<title>Tabata</title>
+<meta name="claude:search" content="A phone interval timer for fencing workouts in the Tabata style. Pick a workout, then it runs block by block: a block screen, a 10-second get-ready countdown with the exercise and its focus spoken, timed work and rest with beeps and a boxing-ring bell. Pause, resume, skip and up controls on every screen; tap a block or exercise to start there.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root { --bg:#0E1116; --sf:#1A1F27; --ln:#2A313C; --mu:#A3ACB9; --tx:#F2F4F7; --go:#FF9F2E; --work:#2EBD6B; --rest:#3D7BFF; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--tx); font-family: system-ui, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+body { overscroll-behavior: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.screen { display: none; min-height: 100%; padding: calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); flex-direction: column; gap: 12px; }
+.screen.on { display: flex; }
+h1 { margin: 0; font-size: 26px; font-weight: 700; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mu { color: var(--mu); font-size: 13px; line-height: 1.4; }
+.lab { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mu); }
+.list { background: var(--sf); border-radius: 12px; }
+.list button { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--ln); background: none; text-align: left; }
+.list button:last-child { border-bottom: 0; }
+.list .dot { flex: none; width: 18px; height: 18px; border-radius: 9px; border: 2px solid #3A4350; }
+.list button[aria-pressed=true] .dot { border: 5px solid var(--go); }
+.list button[aria-pressed=true] .nm { font-weight: 700; }
+.list button.past { opacity: .45; }
+.list .nm { font-size: 15px; display: block; }
+.list .sb { font-size: 12px; color: var(--mu); display: block; }
+.list .tm { margin-left: auto; flex: none; font-size: 13px; color: var(--mu); font-variant-numeric: tabular-nums; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.big { display: flex; align-items: center; justify-content: center; min-height: 54px; border: 0; border-radius: 14px; background: var(--go); color: var(--bg); font-size: 17px; font-weight: 700; width: 100%; }
+.push { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.flag { color: var(--go); }
+/* run screens */
+.run { min-height: 100vh; }
+.ctl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: auto; }
+.ctl button { min-height: 58px; border-radius: 14px; border: 2px solid rgba(127,127,127,.45); background: rgba(127,127,127,.12); font-size: 16px; font-weight: 700; }
+.ctl button.main { background: var(--tx); color: var(--bg); border-color: var(--tx); }
+.bar { height: 8px; border-radius: 4px; background: rgba(127,127,127,.25); position: relative; overflow: hidden; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; background: currentColor; opacity: .8; }
+.clock { font-size: 30vw; font-weight: 800; line-height: 1; letter-spacing: -.03em; text-align: center; font-variant-numeric: tabular-nums; }
+#blk .clock { font-size: 18vw; }
+.phase { font-size: 15px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
+.exName { font-size: 30px; font-weight: 800; text-align: center; line-height: 1.15; }
+.focus { font-size: 20px; font-weight: 600; text-align: center; line-height: 1.3; }
+.center { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+#ex.k-work { background: var(--work); color: #071A0F; }
+#ex.k-rest { background: var(--rest); color: #fff; }
+#ex.k-lead { background: var(--bg); }
+#ex .mu, #ex .lab { color: inherit; opacity: .75; }
+#ex.k-work .ctl button, #ex.k-rest .ctl button { background: rgba(0,0,0,.22); border-color: rgba(0,0,0,.35); color: inherit; }
+#ex.k-work .ctl button.main, #ex.k-rest .ctl button.main { background: #0E1116; border-color: #0E1116; color: #F2F4F7; }
+.paused .clock { opacity: .35; }
+.pausedTag { display: none; text-align: center; font-weight: 800; letter-spacing: .12em; }
+.paused .pausedTag { display: block; }
+#blkName { font-size: 34px; font-weight: 800; }
+.tick { flex: none; width: 44px; height: 44px; margin: -6px 0 -6px -10px; display: flex; align-items: center; justify-content: center; border: 0; background: none; }
+.tick i { width: 24px; height: 24px; border-radius: 6px; border: 2px solid #3A4350; display: flex; align-items: center; justify-content: center; font-style: normal; font-weight: 800; color: var(--bg); }
+.tick[aria-checked=true] i { background: var(--go); border-color: var(--go); }
+.wkRow { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--ln); }
+.wkRow:last-child { border-bottom: 0; }
+.wkRow.off .go { opacity: .4; }
+.wkRow.cur .nm { font-weight: 800; color: var(--go); }
+.wkRow .go { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; text-align: left; padding: 0; }
+.ghost { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 2px solid #3A4350; border-radius: 12px; background: none; font-size: 15px; font-weight: 700; width: 100%; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kv { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--ln); font-size: 15px; gap: 10px; }
+.kv:last-child { border-bottom: 0; }
+.step { display: flex; align-items: center; gap: 10px; }
+.step button { width: 44px; height: 44px; border-radius: 22px; border: 2px solid #3A4350; background: none; font-size: 20px; font-weight: 700; }
+.step b { min-width: 54px; text-align: center; }
+.del { background: none; border: none; color: var(--mu); font-size: 18px; min-width: 44px; min-height: 44px; }
+.hist { padding: 10px 14px; border-bottom: 1px solid var(--ln); display: flex; gap: 10px; align-items: center; }
+.hist:last-child { border-bottom: 0; }
+.hist > div { flex: 1; }
+.list .tick, .list .del { width: 44px; min-height: 44px; padding: 0; border: 0; flex: none; justify-content: center; }
+.list .del { width: auto; min-width: 44px; }
+.list .go { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; }
+</style>
+</head>
+<body>
+
+<!-- 1. choose a workout -->
+<section id="home" class="screen on">
+  <div class="row"><h1>Tabata</h1><span class="mu">Fencing workouts · <b id="appVer"></b></span></div>
+  <div class="lab">Workout</div>
+  <div class="list" id="wkList"></div>
+  <div class="mu" id="cfgLine"></div>
+  <div class="push"><div class="two"><button class="ghost" id="openSet">Settings</button><button class="ghost" id="openHist">History</button></div>
+  <button class="big" id="openWk">Open workout ›</button></div>
+</section>
+
+<!-- settings -->
+<section id="set" class="screen">
+  <div class="row"><h1>Settings</h1></div>
+  <div class="list" id="setList"></div>
+  <div class="mu">Get ready between exercises is the exercise's pause from the sheet (at least the get-ready time). The gap between blocks includes the get-ready countdown.</div>
+  <div class="push"><button class="ghost" id="setReset">Defaults</button><button class="big" id="setBack">Done</button></div>
+</section>
+
+<!-- history -->
+<section id="hist" class="screen">
+  <div class="row"><h1>History</h1><span class="mu" id="histSum"></span></div>
+  <div class="scroll"><div class="list" id="histList"></div></div>
+  <div class="mu" id="histNote"></div>
+  <div class="push"><div class="two"><button class="ghost" id="histCsv">Export CSV</button><button class="ghost" id="histCopy">Copy CSV</button></div>
+  <button class="big" id="histBack">Back</button></div>
+</section>
+
+<!-- 2. workout: its blocks; tap one to start there -->
+<section id="wk" class="screen run">
+  <div class="row"><h1 id="wkName"></h1><span class="mu" id="wkLeft"></span></div>
+  <div class="bar"><i id="wkBar"></i></div>
+  <div class="row"><span class="lab">Tick to run · tap a name to start</span><span class="mu" id="wkTot"></span></div>
+  <div class="scroll"><div class="list" id="blkList"></div></div>
+  <div class="pausedTag">PAUSED</div>
+  <div class="ctl"><button id="wkPause" class="main">Start</button><button id="wkSkip">Skip block</button><button id="wkUp">Up</button></div>
+</section>
+
+<!-- 3. block: name, countdown, its exercises; tap one to start there -->
+<section id="blk" class="screen run">
+  <div class="row"><span class="lab" id="blkPos"></span><span class="mu" id="blkLeft"></span></div>
+  <div class="bar"><i id="blkBar"></i></div>
+  <div id="blkName"></div>
+  <div class="clock" id="blkClock"></div>
+  <div class="pausedTag">PAUSED</div>
+  <div class="lab">Exercises · tap to start there</div>
+  <div class="scroll"><div class="list" id="exList"></div></div>
+  <div class="ctl"><button id="blkPause" class="main">Pause</button><button id="blkSkip">Skip block</button><button id="blkUp">Up</button></div>
+</section>
+
+<!-- 4. exercise: get ready / work / rest -->
+<section id="ex" class="screen run">
+  <div class="row"><span class="lab" id="exPos"></span><span class="mu" id="exLeft"></span></div>
+  <div class="bar"><i id="exBar"></i></div>
+  <div class="center">
+    <div class="phase" id="exPhase"></div>
+    <div class="clock" id="exClock"></div>
+    <div class="pausedTag">PAUSED</div>
+    <div class="exName" id="exName"></div>
+    <div class="focus" id="exFocus"></div>
+    <div class="mu" style="text-align:center" id="exRep"></div>
+    <div class="mu" style="text-align:center" id="exNext"></div>
+  </div>
+  <div class="ctl"><button id="exPause" class="main">Pause</button><button id="exSkip">Skip exercise</button><button id="exUp">Up</button></div>
+</section>
+
+<!-- 5. done -->
+<section id="done" class="screen run">
+  <div class="center" style="text-align:center"><div class="exName">Workout done</div><div class="focus" id="doneLine"></div></div>
+  <div class="push"><button class="big" id="doneBack">Back to workouts</button></div>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
