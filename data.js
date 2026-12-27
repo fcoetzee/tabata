@@ -47,7 +47,7 @@ export const DATA = {
    "name": "Scales",
    "ex": [
     {
-     "name": "Free extend, long ext, lunge",
+     "name": "Short extensions, long extension, lunge",
      "min": 1.5,
      "reps": 3,
      "pause": 30.0,
@@ -87,7 +87,7 @@ export const DATA = {
      }
     },
     {
-     "name": "Adv lunge",
+     "name": "Advance lunge",
      "min": 1.5,
      "reps": 1,
      "pause": 30.0,

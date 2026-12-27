@@ -14,16 +14,24 @@ export const EDIT = [
   ['beeps', 'Beeps before a bell', 0, 10, 1, ''],
 ];
 
+export const repKey = (block, ex) => block + '|' + ex;
+
 // All the workout's blocks, each holding only the exercises in it. Empty blocks dropped.
 // e.w maps workout -> repetitions in it: 0 means the sheet's repetitions, x > 0 ("1 (x)" in the sheet) means x.
-export function workoutBlocks(data, workout, cfg = CFG) {
+// pick: the user's rep choices for this workout, repKey -> 1..3 (absent = the workout's own count).
+// Each exercise gets defReps (the sheet's count, or x from "1 (x)" in the workout column) and reps
+// (the count to run); sheetReps is set when reps differs from the sheet's count.
+export function workoutBlocks(data, workout, cfg = CFG, pick = {}) {
   return data.blocks
     .map(b => ({
       name: b.name,
       ex: b.ex.filter(e => e.w[workout] != null).map(e => {
         const noTime = e.min == null || e.reps == null || e.pause == null;
         const x = noTime ? { ...e, ...cfg.fallback, noTime: true } : { ...e };
-        if (e.w[workout] > 0) { x.sheetReps = x.reps; x.reps = e.w[workout]; }
+        const sheet = x.reps;
+        x.defReps = e.w[workout] > 0 ? e.w[workout] : sheet;
+        x.reps = pick[repKey(b.name, e.name)] || x.defReps;
+        if (x.reps !== sheet) x.sheetReps = sheet;
         return x;
       }),
     }))

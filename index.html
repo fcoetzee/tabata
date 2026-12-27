@@ -27,6 +27,14 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 .list button[aria-pressed=true] .dot { border: 5px solid var(--go); }
 .list button[aria-pressed=true] .nm { font-weight: 700; }
 .list button.past { opacity: .45; }
+.exRow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--ln); }
+.exRow:last-child { border-bottom: 0; }
+.list .exRow .go { display: flex; gap: 12px; min-height: 44px; }
+.reps { flex: none; display: flex; gap: 4px; }
+.list .reps button { width: 38px; min-height: 40px; padding: 0; justify-content: center; border: 2px solid #3A4350; border-radius: 10px; font-size: 17px; font-weight: 700; }
+.list .reps button:last-child { border-bottom: 2px solid #3A4350; }
+.list .reps button.def { border-style: dashed; }
+.list .reps button[aria-pressed=true] { background: var(--go); border-color: var(--go); border-style: solid; color: var(--bg); }
 .list .nm { font-size: 15px; display: block; }
 .list .sb { font-size: 12px; color: var(--mu); display: block; }
 .list .tm { margin-left: auto; flex: none; font-size: 13px; color: var(--mu); font-variant-numeric: tabular-nums; }
@@ -129,7 +137,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
   <div id="blkName"></div>
   <div class="clock" id="blkClock"></div>
   <div class="pausedTag">PAUSED</div>
-  <div class="lab">Exercises · tap to start there</div>
+  <div class="lab">Exercises · tap to start · 1 2 3 = reps</div>
   <div class="scroll"><div class="list" id="exList"></div></div>
   <div class="ctl"><button id="blkPause" class="main">Pause</button><button id="blkSkip">Skip block</button><button id="blkUp">Up</button></div>
 </section>
