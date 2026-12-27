@@ -4,7 +4,7 @@ import {
 import { DATA } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v3';
+const APP_VERSION = 'v9';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -126,10 +126,10 @@ function enter(i, { byButton = false } = {}) {
   if (s.kind === 'block') {
     // The first exercise is announced here, so its get-ready that follows has no speech over the beeps.
     const e = b.ex[0];
-    speak(`${b.name}. ${b.ex.length} exercise${b.ex.length > 1 ? 's' : ''}. First: ${e.name}. Focus: ${e.focus || 'none set'}.`);
+    speak(`${b.name}. ${b.ex.length} exercise${b.ex.length > 1 ? 's' : ''}. First: ${e.name}.${e.focus ? ' Focus on ' + e.focus + '.' : ''}`);
   } else if (s.kind === 'lead') {
     const e = exOf(s);
-    if (byButton || s.ei > 0) speak(`${byButton && s.ei === 0 ? b.name + '. ' : ''}${e.name}. Focus: ${e.focus || 'none set'}.`);
+    if (byButton || s.ei > 0) speak(`${byButton && s.ei === 0 ? b.name + '. ' : ''}${e.name}.${e.focus ? ' Focus on ' + e.focus + '.' : ''}`);
   } else if (s.kind === 'work') {
     ST.work = { block: b.name, ex: exOf(s).name, rep: s.rep, planned: s.dur, worked: 0 };
   } else if (s.kind === 'rest') speak('Rest.');
@@ -295,7 +295,16 @@ function toggleBlock(bi) {
   rebuild();
   render();
 }
-function download(name, text) {
+async function download(name, text) {
+  // Phone: open the share sheet, so the file can go to Drive, Gmail etc. Elsewhere: plain download.
+  try {
+    const f = new File([text], name, { type: 'text/csv' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+      await navigator.share({ files: [f], title: name });
+      $('histNote').textContent = `Shared ${name}.`;
+      return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
   try {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name;

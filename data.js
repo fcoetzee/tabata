@@ -2,10 +2,11 @@
 export const DATA = {
  "workouts": [
   "Full",
-  "Medeo Day",
-  "Footwork",
-  "Bladework",
-  "Minimal"
+  "Minimal",
+  "Long-BW",
+  "Long-FW",
+  "PreMedeo",
+  "AtMedeo"
  ],
  "blocks": [
   {
@@ -19,10 +20,11 @@ export const DATA = {
      "focus": "Breathing, relaxation",
      "w": {
       "Full": 0,
-      "Medeo Day": 0,
-      "Footwork": 0,
-      "Bladework": 0,
-      "Minimal": 2
+      "Minimal": 2,
+      "Long-BW": 0,
+      "Long-FW": 0,
+      "PreMedeo": 2,
+      "AtMedeo": 2
      }
     },
     {
@@ -33,72 +35,10 @@ export const DATA = {
      "focus": "Breathing, relaxation",
      "w": {
       "Full": 0,
-      "Medeo Day": 0,
-      "Footwork": 0,
-      "Bladework": 0,
-      "Minimal": 0
-     }
-    }
-   ]
-  },
-  {
-   "name": "Footwork",
-   "ex": [
-    {
-     "name": "Smooth",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Small steps and second steps.",
-     "w": {
-      "Full": 0,
-      "Medeo Day": 0,
-      "Footwork": 0
-     }
-    },
-    {
-     "name": "Up down 123",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Small steps and second steps.",
-     "w": {
-      "Full": 0,
-      "Footwork": 0
-     }
-    },
-    {
-     "name": "1/2 steps",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Closing feet, small second steps",
-     "w": {
-      "Full": 0,
-      "Medeo Day": 0,
-      "Footwork": 0
-     }
-    },
-    {
-     "name": "Bouncing",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Rhythm, breathing",
-     "w": {
-      "Full": 0,
-      "Footwork": 0
-     }
-    },
-    {
-     "name": "Shadow",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Relaxation, tempo",
-     "w": {
-      "Full": 0,
-      "Footwork": 0
+      "Minimal": 0,
+      "Long-BW": 0,
+      "Long-FW": 0,
+      "PreMedeo": 0
      }
     }
    ]
@@ -114,10 +54,10 @@ export const DATA = {
      "focus": "Shoulder down, ballroom side",
      "w": {
       "Full": 0,
-      "Medeo Day": 2,
-      "Footwork": 0,
-      "Bladework": 0,
-      "Minimal": 2
+      "Minimal": 2,
+      "Long-BW": 0,
+      "Long-FW": 2,
+      "PreMedeo": 2
      }
     },
     {
@@ -128,7 +68,8 @@ export const DATA = {
      "focus": "Small, relaxed wrist and hand",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0,
+      "Long-FW": 0
      }
     },
     {
@@ -139,20 +80,22 @@ export const DATA = {
      "focus": "Small, relaxed wrist and hand",
      "w": {
       "Full": 0,
-      "Bladework": 0,
-      "Minimal": 1
+      "Minimal": 1,
+      "Long-BW": 0,
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
      "name": "Adv lunge",
      "min": 1.5,
-     "reps": 2,
+     "reps": 1,
      "pause": 30.0,
      "focus": "Small step, no trapezius",
      "w": {
       "Full": 0,
-      "Footwork": 0,
-      "Bladework": 0
+      "Long-BW": 0,
+      "Long-FW": 0
      }
     }
    ]
@@ -168,7 +111,122 @@ export const DATA = {
      "focus": "Relax",
      "w": {
       "Full": 0,
-      "Minimal": 0
+      "Minimal": 0,
+      "Long-BW": 0,
+      "Long-FW": 0,
+      "PreMedeo": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Footwork",
+   "ex": [
+    {
+     "name": "Smooth",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Small steps and second steps.",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1
+     }
+    },
+    {
+     "name": "Up down 123",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Small steps and second steps.",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1,
+      "AtMedeo": 0
+     }
+    },
+    {
+     "name": "1/2 steps",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Closing feet, small second steps",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1,
+      "AtMedeo": 0
+     }
+    },
+    {
+     "name": "Bouncing",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Rhythm, breathing",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1,
+      "AtMedeo": 0
+     }
+    },
+    {
+     "name": "Shadow",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Relaxation, tempo",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1
+     }
+    }
+   ]
+  },
+  {
+   "name": "Foot+Hand Combo",
+   "ex": [
+    {
+     "name": "4+6+8 up parry down",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Relaxation, from elbow, blade before feet",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1
+     }
+    },
+    {
+     "name": "4+6+8 prep up down",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Relaxation, from elbow, blade before feet",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1
+     }
+    },
+    {
+     "name": "Spinning up down",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Small movements, relaxed hand and elbow",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1
+     }
+    },
+    {
+     "name": "Lo Hi up down",
+     "min": 1.5,
+     "reps": 2,
+     "pause": 20.0,
+     "focus": "Small movements, relaxed hand and elbow",
+     "w": {
+      "Full": 0,
+      "Long-FW": 1
      }
     }
    ]
@@ -184,7 +242,7 @@ export const DATA = {
      "focus": "No twitching",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -195,7 +253,9 @@ export const DATA = {
      "focus": "Tempo and loose",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0,
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
@@ -206,7 +266,7 @@ export const DATA = {
      "focus": "Tempo and loose recovery",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     }
    ]
@@ -217,12 +277,12 @@ export const DATA = {
     {
      "name": "Beat+stick - top, side, bottom right",
      "min": 1.5,
-     "reps": 3,
+     "reps": 2,
      "pause": 20.0,
-     "focus": "Relax, distance, speed, no windup",
+     "focus": "Relaxation, distance, speed, no windup",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 1
      }
     },
     {
@@ -230,10 +290,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 2,
      "pause": 20.0,
-     "focus": "Relax, distance, speed, no windup",
+     "focus": "Relaxation, distance, speed, no windup",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 1
      }
     },
     {
@@ -241,10 +301,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 2,
      "pause": 20.0,
-     "focus": "Relax, distance, speed, no windup",
+     "focus": "Relaxation, distance, speed, no windup",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -252,63 +312,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 2,
      "pause": 20.0,
-     "focus": "Relax, distance, speed, no windup",
+     "focus": "Relaxation, distance, speed, no windup",
      "w": {
       "Full": 0,
-      "Bladework": 0
-     }
-    }
-   ]
-  },
-  {
-   "name": "Foot+Hand Combo",
-   "ex": [
-    {
-     "name": "4+6+8 up parry down",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Relax, from elbow, blade before feet",
-     "w": {
-      "Full": 0,
-      "Footwork": 0,
-      "Bladework": 0
-     }
-    },
-    {
-     "name": "4+6+8 prep up down",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Relax, from elbow, blade before feet",
-     "w": {
-      "Full": 0,
-      "Footwork": 0,
-      "Bladework": 0
-     }
-    },
-    {
-     "name": "Spinning up down",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Small, relax hand and elbow",
-     "w": {
-      "Full": 0,
-      "Footwork": 0,
-      "Bladework": 0
-     }
-    },
-    {
-     "name": "Lo Hi up down",
-     "min": 1.5,
-     "reps": 2,
-     "pause": 20.0,
-     "focus": "Small, relax hand and elbow",
-     "w": {
-      "Full": 0,
-      "Footwork": 0,
-      "Bladework": 0
+      "Long-BW": 1
      }
     }
    ]
@@ -324,7 +331,7 @@ export const DATA = {
      "focus": "Terzo/forte down, lift hand with full extension, head back",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -335,7 +342,7 @@ export const DATA = {
      "focus": "Terzo/forte with lifted hand, point extension, head back",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -346,7 +353,7 @@ export const DATA = {
      "focus": "Terzo/forte down, lift hand with full extension, head back",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -357,7 +364,7 @@ export const DATA = {
      "focus": "Terzo/forte with lifted hand, point extension, head back",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -365,10 +372,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 1,
      "pause": 20.0,
-     "focus": "Sharp, small, no windup, point first",
+     "focus": "Sharp tap, small, no windup, point first",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -376,10 +383,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 1,
      "pause": 20.0,
-     "focus": "Sharp, small, no windup, point first",
+     "focus": "Sharp tap, small, no windup, point first",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -387,10 +394,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 1,
      "pause": 20.0,
-     "focus": "Sharp, small, no windup, point first",
+     "focus": "Sharp tap, small, no windup, point first",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -398,10 +405,10 @@ export const DATA = {
      "min": 1.5,
      "reps": 1,
      "pause": 20.0,
-     "focus": "Sharp, small, no windup, point first",
+     "focus": "Sharp tap, small, no windup, point first",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     },
     {
@@ -412,7 +419,7 @@ export const DATA = {
      "focus": "Finish before moving feet, keep distance",
      "w": {
       "Full": 0,
-      "Bladework": 0
+      "Long-BW": 0
      }
     }
    ]
@@ -424,78 +431,84 @@ export const DATA = {
      "name": "Free extend, long ext, fleche",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
-     "focus": "No shoulder, head up, hand high",
+     "pause": 20.0,
+     "focus": "No shoulder moves, head up, hand high",
      "w": {
       "Full": 0,
-      "Medeo Day": 0,
-      "Footwork": 0
+      "Long-FW": 0,
+      "PreMedeo": 0
      }
     },
     {
      "name": "Right direct",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
+     "pause": 20.0,
      "focus": "Point first, hang",
      "w": {
       "Full": 0,
-      "Medeo Day": 0
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
      "name": "Right+beat",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
+     "pause": 20.0,
      "focus": "Point first, hang",
      "w": {
       "Full": 0,
-      "Medeo Day": 0
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
      "name": "Left direct",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
-     "focus": "Point first, hang, feet after beat and extension,",
+     "pause": 20.0,
+     "focus": "Point first, hang, feet after beat and extension",
      "w": {
       "Full": 0,
-      "Medeo Day": 0
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
      "name": "Left+beat",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
+     "pause": 20.0,
      "focus": "Point first, hang, feet after beat and extension",
      "w": {
       "Full": 0,
-      "Medeo Day": 0
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
-     "name": "Left+beat + body",
+     "name": "Left+beat+body",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
+     "pause": 20.0,
      "focus": "Point first, hang, feet after beat and extension",
      "w": {
       "Full": 0,
-      "Medeo Day": 0
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     },
     {
      "name": "To hand, arm",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
+     "pause": 20.0,
      "focus": "Point first, hang, feet after beat and extension",
      "w": {
       "Full": 0,
-      "Medeo Day": 0
+      "Long-FW": 0,
+      "PreMedeo": 1
      }
     }
    ]
@@ -507,12 +520,12 @@ export const DATA = {
      "name": "Binds, cutovers, other dummy work",
      "min": 1.5,
      "reps": 2,
-     "pause": 30.0,
-     "focus": "Relax tempo, clean",
+     "pause": 20.0,
+     "focus": "Relaxation, tempo, clean extensions before feet",
      "w": {
       "Full": 0,
-      "Footwork": 0,
-      "Minimal": 0
+      "Minimal": 0,
+      "Long-FW": 0
      }
     }
    ]
