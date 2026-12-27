@@ -4,7 +4,7 @@ import {
 import { DATA } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v9';
+const APP_VERSION = 'v10';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
