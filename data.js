@@ -13,7 +13,7 @@ export const DATA = {
    "name": "Skipping",
    "ex": [
     {
-     "name": "9min + stretching",
+     "name": "Rope skipping and stretching",
      "min": 3.0,
      "reps": 3,
      "pause": 60.0,
