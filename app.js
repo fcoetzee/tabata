@@ -4,7 +4,7 @@ import {
 import { DATA } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -89,6 +89,10 @@ function rebuild() {
   ST.left = same ? left : ST.seg[ST.i].dur;
   ST.endAt = now() + ST.left;
 }
+
+// 1 | 2 | 3 rep buttons for exercise ei of block bi; the workout's own count is outlined dashed.
+const repBtns = (bi, ei, e) => `<span class="reps" role="group" aria-label="Reps for ${esc(e.name)}">`
+  + [1, 2, 3].map(n => `<button data-rep="${n}" data-rbi="${bi}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('') + '</span>';
 
 function nextName() {
   const t = ST.seg[skipFrom(ST.seg, ST.i)];
@@ -250,8 +254,10 @@ function render() {
     setList('blkList', db.workout + '|' + s.bi + '|' + ST.on.join() + JSON.stringify(db.reps[db.workout] || {}), () => ST.blocks.map((b, bi) =>
       `<div class="wkRow${ST.on[bi] ? '' : ' off'}${bi === s.bi ? ' cur' : ''}">`
       + `<button class="tick" role="checkbox" aria-checked="${ST.on[bi]}" data-tick="${bi}" aria-label="Run ${esc(b.name)}"><i>${ST.on[bi] ? '✓' : ''}</i></button>`
-      + `<button class="go" data-bi="${bi}"><span><span class="nm">${esc(b.name)}</span><span class="sb">${b.ex.map(e => esc(e.name)).join(' · ')}</span></span></button>`
-      + `<span class="tm">${mmss(blockSecs(bi))}</span></div>`).join(''));
+      + `<button class="go" data-bi="${bi}"><span><span class="nm">${esc(b.name)}</span><span class="sb">${b.ex.length} exercise${b.ex.length > 1 ? 's' : ''}</span></span></button>`
+      + `<span class="tm">${mmss(blockSecs(bi))}</span></div>`
+      + b.ex.map((e, ei) => `<div class="wkEx${ST.on[bi] ? '' : ' off'}"><button class="go" data-bi="${bi}" data-ei="${ei}"><span><span class="nm">${esc(e.name)}</span>`
+        + `<span class="sb">${e.reps} × ${e.min} min${e.sheetReps ? ` (normally ${e.sheetReps})` : ''}</span></span></button>${repBtns(bi, ei, e)}</div>`).join('')).join(''));
     setPaused('wk');
     return;
   }
@@ -266,7 +272,7 @@ function render() {
       `<div class="exRow"><button data-ei="${ei}" aria-pressed="${ei === sel}" class="go${s.ei != null && ei < s.ei ? ' past' : ''}"><span class="dot"></span><span><span class="nm">${esc(e.name)}</span>`
       + `<span class="sb">${e.reps} × ${e.min} min${e.sheetReps ? ` (normally ${e.sheetReps})` : ''} · rest ${e.pause} s${e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : ''}</span>`
       + `<span class="sb">${esc(e.focus)}</span></span></button>`
-      + `<span class="reps" role="group" aria-label="Reps">${[1, 2, 3].map(n => `<button data-rep="${n}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('')}</span></div>`).join(''));
+      + repBtns(s.bi, ei, e) + '</div>').join(''));
     setPaused('blk');
     return;
   }
@@ -292,8 +298,8 @@ function openWorkout() {
   render();
 }
 // Rep count for one exercise in this workout; picking the workout's own count clears the choice.
-function setReps(ei, n) {
-  const b = ST.blocks[cur().bi], e = b.ex[ei], k = repKey(b.name, e.name), p = { ...(db.reps[db.workout] || {}) };
+function setReps(bi, ei, n) {
+  const b = ST.blocks[bi], e = b.ex[ei], k = repKey(b.name, e.name), p = { ...(db.reps[db.workout] || {}) };
   if (n === e.defReps) delete p[k]; else p[k] = n;
   db.reps[db.workout] = p; save();
   rebuild();
@@ -349,14 +355,16 @@ $('histCopy').onclick = async () => {
 $('blkList').addEventListener('click', ev => {
   const t = ev.target.closest('[data-tick]');
   if (t) return toggleBlock(+t.dataset.tick);
+  const r = ev.target.closest('[data-rep]');
+  if (r) return setReps(+r.dataset.rbi, +r.dataset.ei, +r.dataset.rep);
   const b = ev.target.closest('[data-bi]'); if (!b) return;
   const bi = +b.dataset.bi;
   if (!ST.on[bi]) toggleBlock(bi);   // tapping an unticked block's name ticks it and starts there
-  go(blockLead(ST.seg, bi));
+  go(b.dataset.ei != null ? exerciseIndex(ST.seg, bi, +b.dataset.ei) : blockLead(ST.seg, bi));
 });
 $('exList').addEventListener('click', ev => {
   const r = ev.target.closest('[data-rep]');
-  if (r) return setReps(+r.dataset.ei, +r.dataset.rep);
+  if (r) return setReps(cur().bi, +r.dataset.ei, +r.dataset.rep);
   const b = ev.target.closest('button'); if (b) go(exerciseIndex(ST.seg, cur().bi, +b.dataset.ei));
 });
 for (const v of ['wk', 'blk', 'ex']) {

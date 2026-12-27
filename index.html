@@ -73,6 +73,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 .wkRow { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--ln); }
 .wkRow:last-child { border-bottom: 0; }
 .wkRow.off .go { opacity: .4; }
+.wkEx { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 52px; border-bottom: 1px solid var(--ln); }
+.wkEx .nm { font-size: 14px; }
+.wkEx.off { opacity: .4; }
 .wkRow.cur .nm { font-weight: 800; color: var(--go); }
 .wkRow .go { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; text-align: left; padding: 0; }
 .ghost { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 2px solid #3A4350; border-radius: 12px; background: none; font-size: 15px; font-weight: 700; width: 100%; }
@@ -124,7 +127,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 <section id="wk" class="screen run">
   <div class="row"><h1 id="wkName"></h1><span class="mu" id="wkLeft"></span></div>
   <div class="bar"><i id="wkBar"></i></div>
-  <div class="row"><span class="lab">Tick to run · tap a name to start</span><span class="mu" id="wkTot"></span></div>
+  <div class="row"><span class="lab">Tick to run · tap to start · reps</span><span class="mu" id="wkTot" style="white-space:nowrap"></span></div>
   <div class="scroll"><div class="list" id="blkList"></div></div>
   <div class="pausedTag">PAUSED</div>
   <div class="ctl"><button id="wkPause" class="main">Start</button><button id="wkSkip">Skip block</button><button id="wkUp">Up</button></div>
