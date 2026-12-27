@@ -44,7 +44,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 .flag { color: var(--go); }
 /* run screens */
 .run { min-height: 100vh; }
-.ctl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: auto; }
+.ctl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: auto; }
 .ctl button { min-height: 58px; border-radius: 14px; border: 2px solid rgba(127,127,127,.45); background: rgba(127,127,127,.12); font-size: 16px; font-weight: 700; }
 .ctl button.main { background: var(--tx); color: var(--bg); border-color: var(--tx); }
 .bar { height: 8px; border-radius: 4px; background: rgba(127,127,127,.25); position: relative; overflow: hidden; }
@@ -130,7 +130,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
   <div class="row"><span class="lab">Tick to run · tap to start · reps</span><span class="mu" id="wkTot" style="white-space:nowrap"></span></div>
   <div class="scroll"><div class="list" id="blkList"></div></div>
   <div class="pausedTag">PAUSED</div>
-  <div class="ctl"><button id="wkPause" class="main">Start</button><button id="wkSkip">Skip block</button><button id="wkUp">Up</button></div>
+  <div class="ctl"><button id="wkPause" class="main">Start</button><button id="wkSkip">Skip</button><button id="wkDef">Defaults</button><button id="wkUp">Up</button></div>
 </section>
 
 <!-- 3. block: name, countdown, its exercises; tap one to start there -->
@@ -140,9 +140,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
   <div id="blkName"></div>
   <div class="clock" id="blkClock"></div>
   <div class="pausedTag">PAUSED</div>
-  <div class="lab">Exercises · tap to start · 1 2 3 = reps</div>
+  <div class="lab">Exercises · tap to start · reps</div>
   <div class="scroll"><div class="list" id="exList"></div></div>
-  <div class="ctl"><button id="blkPause" class="main">Pause</button><button id="blkSkip">Skip block</button><button id="blkUp">Up</button></div>
+  <div class="ctl"><button id="blkPause" class="main">Pause</button><button id="blkSkip">Skip</button><button id="blkDef">Defaults</button><button id="blkUp">Up</button></div>
 </section>
 
 <!-- 4. exercise: get ready / work / rest -->

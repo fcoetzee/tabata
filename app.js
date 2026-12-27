@@ -4,7 +4,7 @@ import {
 import { DATA } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -306,6 +306,16 @@ function setReps(bi, ei, n) {
   rebuild();
   render();
 }
+// Defaults: back to the sheet's workout. On the workout screen every block ticked and every rep count
+// the workout's own; on a block screen only that block's rep counts.
+function defaults(bi) {
+  const p = { ...(db.reps[db.workout] || {}) };
+  if (bi == null) { delete db.reps[db.workout]; delete db.off[db.workout]; }
+  else { for (const e of ST.blocks[bi].ex) delete p[repKey(ST.blocks[bi].name, e.name)]; db.reps[db.workout] = p; }
+  save();
+  rebuild();
+  render();
+}
 function toggleBlock(bi) {
   const name = ST.blocks[bi].name, off = new Set(db.off[db.workout] || []);
   if (off.has(name)) off.delete(name); else off.add(name);
@@ -371,6 +381,8 @@ $('exList').addEventListener('click', ev => {
   const i = exerciseIndex(ST.seg, cur().bi, +b.dataset.ei);
   if (i >= 0) go(i);
 });
+$('wkDef').onclick = () => defaults();
+$('blkDef').onclick = () => defaults(cur().bi);
 for (const v of ['wk', 'blk', 'ex']) {
   $(v + 'Pause').onclick = () => { audio(); ST.paused ? resume() : pause(); };
   $(v + 'Skip').onclick = skip;
