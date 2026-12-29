@@ -5,7 +5,7 @@ import {
 import { DATA as RAW } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -109,12 +109,12 @@ function rebuild() {
 }
 
 // 0 | 1 | 2 | 3 rep buttons for exercise ei of block bi (0 = leave it out); the workout's own count is outlined dashed.
-const repLine = e => (e.reps ? `${e.reps} × ${e.min} min` : 'left out') + (e.sheetReps ? ` (normally ${e.sheetReps} × ${e.sheetMin})` : '');
+const repLine = e => (e.reps ? `${e.reps} × ${mmss(e.min * 60)}` : 'left out') + (e.sheetReps ? ` (normally ${e.sheetReps} × ${mmss(e.sheetMin * 60)})` : '');
 const repBtns = (bi, ei, e) => `<span class="ctrls"><span class="reps" role="group" aria-label="Reps for ${esc(e.name)}">`
   + [0, 1, 2, 3].map(n => `<button data-rep="${n}" data-rbi="${bi}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('') + '</span>'
   // − minutes +; the value shows orange when changed, and tapping it goes back to the workout's own
   + `<span class="mins" role="group" aria-label="Minutes for ${esc(e.name)}"><button data-min="-1" data-rbi="${bi}" data-ei="${ei}" aria-label="Fewer minutes">−</button>`
-  + `<button data-min="0" data-rbi="${bi}" data-ei="${ei}" class="mv${e.min !== e.defMin ? ' chg' : ''}" aria-label="Back to ${e.defMin} min">${e.min}<small>min</small></button>`
+  + `<button data-min="0" data-rbi="${bi}" data-ei="${ei}" class="mv${e.min !== e.defMin ? ' chg' : ''}" aria-label="Back to ${mmss(e.defMin * 60)}">${mmss(e.min * 60)}<small>min</small></button>`
   + `<button data-min="1" data-rbi="${bi}" data-ei="${ei}" aria-label="More minutes">+</button></span></span>`;
 
 function nextName() {
@@ -309,7 +309,7 @@ function render() {
   $('exClock').textContent = s.kind === 'lead' && ST.left <= 60 ? String(Math.max(0, Math.ceil(ST.left))) : mmss(ST.left);
   $('exName').textContent = e.name;
   $('exFocus').textContent = e.focus;
-  $('exRep').innerHTML = `Rep ${s.rep} of ${e.reps} · ${e.min} min each${e.sheetReps ? ` (normally ${e.sheetReps} × ${e.sheetMin})` : ''}` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
+  $('exRep').innerHTML = `Rep ${s.rep} of ${e.reps} · ${mmss(e.min * 60)} each${e.sheetReps ? ` (normally ${e.sheetReps} × ${mmss(e.sheetMin * 60)})` : ''}` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
   $('exNext').textContent = s.kind === 'work' && s.rep < e.reps ? `Then rest ${e.pause} s` : s.kind === 'work' ? `Next: ${nextName()}` : '';
   $('exPause').textContent = ST.paused ? 'Resume' : 'Pause';
 }

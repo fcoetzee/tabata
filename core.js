@@ -103,8 +103,8 @@ export function ending(s) {
   return null;
 }
 
-// Minutes choices for one exercise: 0.5-min steps.
-export const MIN_STEP = 0.5, MIN_LO = 0.5, MIN_HI = 15;
+// Minutes choices for one exercise: 15-s steps.
+export const MIN_STEP = 0.25, MIN_LO = 0.25, MIN_HI = 15;
 export const stepMin = (m, d) => Math.min(MIN_HI, Math.max(MIN_LO, Math.round((m + d * MIN_STEP) / MIN_STEP) * MIN_STEP));
 
 // Effective [reps, minutes] of each exercise in a workout, repKey -> [r, m]; absent = not in it.
