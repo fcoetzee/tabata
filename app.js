@@ -1,16 +1,33 @@
 import {
   CFG, EDIT, repKey, workoutBlocks, timeline, startIndex, total, exerciseIndex, blockLead, skipFrom, skipBlock, ending, logCsv, mmss, minutes,
+  stepMin, workoutCols, withCustom, sameCols, workoutsCsv,
 } from './core.js';
-import { DATA } from './data.js';
+import { DATA as RAW } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v14';
+const APP_VERSION = 'v15';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
-db.workout = DATA.workouts.includes(db.workout) ? db.workout : DATA.workouts[0];
 db.off = db.off || {};    // workout -> names of unticked blocks
 db.reps = db.reps || {};  // workout -> { repKey(block, exercise): 0..3 } where the user changed the rep count
+db.mins = db.mins || {};  // workout -> { repKey: minutes } where the user changed the minutes
+db.custom = db.custom || {};  // workouts saved on the phone: name -> { ver: data version saved from, ex: { repKey: [reps, minutes] } }
+// A newer data version that holds a saved workout under the same name has taken it in (from a CSV export):
+// drop the phone copy if they match; if they differ, keep the phone's as "name (phone)" so nothing is lost.
+for (const [name, c] of Object.entries(db.custom)) {
+  if (!RAW.workouts.includes(name) || (RAW.version || 0) <= (c.ver || 0)) continue;
+  delete db.custom[name];
+  if (!sameCols(workoutCols(RAW, name), c.ex)) {
+    let n = name + ' (phone)';
+    for (let k = 2; RAW.workouts.includes(n) || db.custom[n]; k++) n = `${name} (phone ${k})`;
+    db.custom[n] = c;
+  }
+}
+let DATA;
+const loadData = () => { DATA = withCustom(RAW, db.custom); };
+loadData();
+db.workout = DATA.workouts.includes(db.workout) ? db.workout : DATA.workouts[0];
 db.cfg = db.cfg || {};
 db.log = db.log || [];    // sessions: { start, end, workout, blocks, reps: [{ block, ex, rep, planned, worked, done, at }] }
 const DEFAULTS = { ...CFG };
@@ -72,7 +89,7 @@ const viewFor = s => (s.kind === 'block' ? 'blk' : s.kind === 'done' ? 'done' : 
 
 function build() {
   const off = db.off[db.workout] || [];
-  ST.blocks = workoutBlocks(DATA, db.workout, CFG, db.reps[db.workout]);
+  ST.blocks = workoutBlocks(DATA, db.workout, CFG, db.reps[db.workout], db.mins[db.workout]);
   ST.on = ST.blocks.map(b => !off.includes(b.name));
   ST.seg = timeline(ST.blocks, ST.on);
 }
@@ -86,14 +103,19 @@ function rebuild() {
   // its block was unticked, or its rep was cut: go to the next exercise
   if (!same) j = ST.seg.findIndex(t => t.kind === 'lead' && (t.bi > s.bi || (t.bi === s.bi && t.ei > (s.ei ?? -1))));
   ST.i = j < 0 ? ST.seg.length - 1 : j;
-  ST.left = same ? left : ST.seg[ST.i].dur;
+  // same segment with new minutes: shift the time left by the change, at least 1 s
+  ST.left = same ? Math.max(Math.min(1, left), left + ST.seg[j].dur - s.dur) : ST.seg[ST.i].dur;
   ST.endAt = now() + ST.left;
 }
 
 // 0 | 1 | 2 | 3 rep buttons for exercise ei of block bi (0 = leave it out); the workout's own count is outlined dashed.
-const repLine = e => (e.reps ? `${e.reps} × ${e.min} min` : 'left out') + (e.sheetReps ? ` (normally ${e.sheetReps})` : '');
-const repBtns = (bi, ei, e) => `<span class="reps" role="group" aria-label="Reps for ${esc(e.name)}">`
-  + [0, 1, 2, 3].map(n => `<button data-rep="${n}" data-rbi="${bi}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('') + '</span>';
+const repLine = e => (e.reps ? `${e.reps} × ${e.min} min` : 'left out') + (e.sheetReps ? ` (normally ${e.sheetReps} × ${e.sheetMin})` : '');
+const repBtns = (bi, ei, e) => `<span class="ctrls"><span class="reps" role="group" aria-label="Reps for ${esc(e.name)}">`
+  + [0, 1, 2, 3].map(n => `<button data-rep="${n}" data-rbi="${bi}" data-ei="${ei}" aria-pressed="${n === e.reps}" class="${n === e.defReps ? 'def' : ''}">${n}</button>`).join('') + '</span>'
+  // − minutes +; the value shows orange when changed, and tapping it goes back to the workout's own
+  + `<span class="mins" role="group" aria-label="Minutes for ${esc(e.name)}"><button data-min="-1" data-rbi="${bi}" data-ei="${ei}" aria-label="Fewer minutes">−</button>`
+  + `<button data-min="0" data-rbi="${bi}" data-ei="${ei}" class="mv${e.min !== e.defMin ? ' chg' : ''}" aria-label="Back to ${e.defMin} min">${e.min}<small>min</small></button>`
+  + `<button data-min="1" data-rbi="${bi}" data-ei="${ei}" aria-label="More minutes">+</button></span></span>`;
 
 function nextName() {
   const t = ST.seg[skipFrom(ST.seg, ST.i)];
@@ -213,12 +235,14 @@ const leftNow = () => (ST.started ? total(ST.seg, ST.i) - (cur().dur - Math.max(
 const blockSecs = bi => timeline([ST.blocks[bi]]).slice(1).reduce((a, s) => a + s.dur, 0);
 
 function renderHome() {
-  setList('wkList', db.workout + JSON.stringify(db.off) + JSON.stringify(db.reps) + CFG.blockPause + CFG.leadIn, () => DATA.workouts.map(w => {
-    const b = workoutBlocks(DATA, w, CFG, db.reps[w]), off = db.off[w] || [], on = b.map(x => !off.includes(x.name));
+  setList('wkList', db.workout + JSON.stringify([db.off, db.reps, db.mins, db.custom]) + CFG.blockPause + CFG.leadIn, () => DATA.workouts.map(w => {
+    const b = workoutBlocks(DATA, w, CFG, db.reps[w], db.mins[w]), off = db.off[w] || [], on = b.map(x => !off.includes(x.name));
     const n = b.filter((x, i) => on[i]).reduce((a, x) => a + x.ex.length, 0), nb = on.filter(Boolean).length;
     return `<button data-w="${esc(w)}" aria-pressed="${w === db.workout}"><span class="dot"></span><span><span class="nm">${esc(w)}</span>`
-      + `<span class="sb">${nb} of ${b.length} blocks · ${n} exercises</span></span><span class="tm">${minutes(total(timeline(b, on)))}</span></button>`;
+      + `<span class="sb">${nb} of ${b.length} blocks · ${n} exercises${db.custom[w] ? ' · <span class="flag">saved on phone</span>' : ''}</span></span><span class="tm">${minutes(total(timeline(b, on)))}</span></button>`;
   }).join(''));
+  $('homeDel').hidden = !db.custom[db.workout];
+  $('homeDel').textContent = RAW.workouts.includes(db.workout) ? `Undo phone changes to ${db.workout}` : `Delete ${db.workout}`;
   $('cfgLine').textContent = `Gap between blocks ${CFG.blockPause} s · get ready ${CFG.leadIn} s after a button · beeps in the last ${CFG.beeps} s`;
 }
 function renderSettings() {
@@ -252,7 +276,7 @@ function render() {
   if (ST.view === 'wk') {
     $('wkName').textContent = db.workout; $('wkLeft').textContent = left; $('wkBar').style.width = frac * 100 + '%';
     $('wkTot').textContent = minutes(all);
-    setList('blkList', db.workout + '|' + s.bi + '|' + ST.on.join() + JSON.stringify(db.reps[db.workout] || {}), () => ST.blocks.map((b, bi) =>
+    setList('blkList', db.workout + '|' + s.bi + '|' + ST.on.join() + JSON.stringify([db.reps[db.workout], db.mins[db.workout]]), () => ST.blocks.map((b, bi) =>
       `<div class="wkRow${ST.on[bi] ? '' : ' off'}${bi === s.bi ? ' cur' : ''}">`
       + `<button class="tick" role="checkbox" aria-checked="${ST.on[bi]}" data-tick="${bi}" aria-label="Run ${esc(b.name)}"><i>${ST.on[bi] ? '✓' : ''}</i></button>`
       + `<button class="go" data-bi="${bi}"><span><span class="nm">${esc(b.name)}</span><span class="sb">${b.ex.length} exercise${b.ex.length > 1 ? 's' : ''}</span></span></button>`
@@ -269,7 +293,7 @@ function render() {
     $('blkName').textContent = b.name;
     $('blkClock').textContent = s.kind === 'block' ? mmss(ST.left + CFG.leadIn) : '';   // time until work starts
     const sel = s.ei ?? 0;
-    setList('exList', db.workout + '|' + s.bi + '|' + sel + '|' + b.ex.map(e => e.reps).join(), () => b.ex.map((e, ei) =>
+    setList('exList', db.workout + '|' + s.bi + '|' + sel + '|' + b.ex.map(e => e.reps + '/' + e.min).join(), () => b.ex.map((e, ei) =>
       `<div class="exRow"><button data-ei="${ei}" aria-pressed="${ei === sel}" class="go${(s.ei != null && ei < s.ei) || !e.reps ? ' past' : ''}"><span class="dot"></span><span><span class="nm">${esc(e.name)}</span>`
       + `<span class="sb">${repLine(e)}${e.reps ? ` · rest ${e.pause} s` : ''}${e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : ''}</span>`
       + `<span class="sb">${esc(e.focus)}</span></span></button>`
@@ -285,7 +309,7 @@ function render() {
   $('exClock').textContent = s.kind === 'lead' && ST.left <= 60 ? String(Math.max(0, Math.ceil(ST.left))) : mmss(ST.left);
   $('exName').textContent = e.name;
   $('exFocus').textContent = e.focus;
-  $('exRep').innerHTML = `Rep ${s.rep} of ${e.reps}${e.sheetReps ? ` (normally ${e.sheetReps})` : ''} · ${e.min} min each` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
+  $('exRep').innerHTML = `Rep ${s.rep} of ${e.reps} · ${e.min} min each${e.sheetReps ? ` (normally ${e.sheetReps} × ${e.sheetMin})` : ''}` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
   $('exNext').textContent = s.kind === 'work' && s.rep < e.reps ? `Then rest ${e.pause} s` : s.kind === 'work' ? `Next: ${nextName()}` : '';
   $('exPause').textContent = ST.paused ? 'Resume' : 'Pause';
 }
@@ -306,12 +330,54 @@ function setReps(bi, ei, n) {
   rebuild();
   render();
 }
+// Minutes for one exercise in this workout: d = -1 / +1 a step, 0 = back to the workout's own.
+function setMin(bi, ei, d) {
+  const b = ST.blocks[bi], e = b.ex[ei], k = repKey(b.name, e.name), p = { ...(db.mins[db.workout] || {}) };
+  const m = d === 0 ? e.defMin : stepMin(e.min, d);
+  if (m === e.defMin) delete p[k]; else p[k] = m;
+  db.mins[db.workout] = p; save();
+  rebuild();
+  render();
+}
+// Save as a new workout: the ticked blocks, with the reps and minutes as set now. The workout it came
+// from goes back to its own settings.
+function saveAs() {
+  const base = db.workout;
+  let name = prompt('Name for the new workout', base + ' 2');
+  if (name == null) return;
+  name = name.trim().replace(/\s+/g, ' ');
+  if (!name) return;
+  if (DATA.workouts.includes(name) && name !== base && !confirm(`Replace the workout ${name}?`)) return;
+  const ex = {};
+  ST.blocks.forEach((b, bi) => { if (ST.on[bi]) for (const e of b.ex) if (e.reps > 0) ex[repKey(b.name, e.name)] = [e.reps, e.min]; });
+  if (!Object.keys(ex).length) { $('wkNote').textContent = 'Nothing to save: every block or exercise is left out.'; return; }
+  db.custom[name] = { ver: RAW.version || 0, ex };
+  for (const w of new Set([base, name])) { delete db.reps[w]; delete db.mins[w]; delete db.off[w]; }
+  loadData();
+  $('wkNote').textContent = `Saved ${name}. Workouts CSV on the first screen exports it.`;
+  if (!ST.started) { db.workout = name; save(); build(); ST.i = startIndex(ST.seg); ST.left = ST.seg[ST.i].dur; }
+  else { save(); rebuild(); }
+  render();
+}
+function deleteCustom() {
+  const w = db.workout, sheet = RAW.workouts.includes(w);
+  if (!db.custom[w] || !confirm(sheet ? `Undo the changes saved on the phone to ${w}?` : `Delete the workout ${w}?`)) return;
+  delete db.custom[w];
+  for (const x of [db.reps, db.mins, db.off]) delete x[w];
+  loadData();
+  if (!DATA.workouts.includes(db.workout)) db.workout = DATA.workouts[0];
+  save(); renderHome();
+}
 // Defaults: back to the sheet's workout. On the workout screen every block ticked and every rep count
 // the workout's own; on a block screen only that block's rep counts.
 function defaults(bi) {
   const p = { ...(db.reps[db.workout] || {}) };
-  if (bi == null) { delete db.reps[db.workout]; delete db.off[db.workout]; }
-  else { for (const e of ST.blocks[bi].ex) delete p[repKey(ST.blocks[bi].name, e.name)]; db.reps[db.workout] = p; }
+  const q = { ...(db.mins[db.workout] || {}) };
+  if (bi == null) { delete db.reps[db.workout]; delete db.mins[db.workout]; delete db.off[db.workout]; }
+  else {
+    for (const e of ST.blocks[bi].ex) { const k = repKey(ST.blocks[bi].name, e.name); delete p[k]; delete q[k]; }
+    db.reps[db.workout] = p; db.mins[db.workout] = q;
+  }
   save();
   rebuild();
   render();
@@ -323,13 +389,13 @@ function toggleBlock(bi) {
   rebuild();
   render();
 }
-async function download(name, text) {
+async function download(name, text, note = 'histNote') {
   // Phone: open the share sheet, so the file can go to Drive, Gmail etc. Elsewhere: plain download.
   try {
     const f = new File([text], name, { type: 'text/csv' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) {
       await navigator.share({ files: [f], title: name });
-      $('histNote').textContent = `Shared ${name}.`;
+      $(note).textContent = `Shared ${name}.`;
       return;
     }
   } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -337,13 +403,18 @@ async function download(name, text) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    $('histNote').textContent = `Saved ${name}. If nothing downloaded, use Copy CSV.`;
-  } catch { $('histNote').textContent = 'Download blocked here: use Copy CSV.'; }
+    $(note).textContent = `Saved ${name}.`;
+  } catch { $(note).textContent = 'Download blocked here.'; }
 }
 
-$('appVer').textContent = APP_VERSION;
+$('appVer').textContent = `${APP_VERSION} · data ${RAW.version || 0}`;
+// All workouts, the saved ones included, as the CSV build_data.py takes as its source. Unsaved changes are not in it.
+$('homeCsv').onclick = () => download(`tabata-workouts-v${RAW.version || 0}-${stamp().slice(0, 16).replace(/[ :]/g, '-')}.csv`,
+  workoutsCsv({ ...DATA, version: RAW.version || 0 }, { when: stamp().slice(0, 16), app: 'app ' + APP_VERSION }), 'homeNote');
+$('homeDel').onclick = deleteCustom;
+$('wkSave').onclick = saveAs;
 $('wkList').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; db.workout = b.dataset.w; save(); renderHome(); });
-$('openWk').onclick = openWorkout;
+$('openWk').onclick = () => { $('wkNote').textContent = ''; openWorkout(); };
 $('openSet').onclick = () => { ST.view = 'set'; render(); };
 $('openHist').onclick = () => { ST.view = 'hist'; $('histNote').textContent = ''; render(); };
 $('setBack').onclick = $('histBack').onclick = () => { ST.view = 'home'; render(); };
@@ -368,6 +439,8 @@ $('blkList').addEventListener('click', ev => {
   if (t) return toggleBlock(+t.dataset.tick);
   const r = ev.target.closest('[data-rep]');
   if (r) return setReps(+r.dataset.rbi, +r.dataset.ei, +r.dataset.rep);
+  const m = ev.target.closest('[data-min]');
+  if (m) return setMin(+m.dataset.rbi, +m.dataset.ei, +m.dataset.min);
   const b = ev.target.closest('[data-bi]'); if (!b) return;
   const bi = +b.dataset.bi;
   if (!ST.on[bi]) toggleBlock(bi);   // tapping an unticked block's name ticks it and starts there
@@ -377,6 +450,8 @@ $('blkList').addEventListener('click', ev => {
 $('exList').addEventListener('click', ev => {
   const r = ev.target.closest('[data-rep]');
   if (r) return setReps(cur().bi, +r.dataset.ei, +r.dataset.rep);
+  const m = ev.target.closest('[data-min]');
+  if (m) return setMin(cur().bi, +m.dataset.ei, +m.dataset.min);
   const b = ev.target.closest('button'); if (!b) return;
   const i = exerciseIndex(ST.seg, cur().bi, +b.dataset.ei);
   if (i >= 0) go(i);
@@ -393,6 +468,6 @@ window.addEventListener('pagehide', () => { if (ST.sess) { closeWork(false); ST.
 ST.last = now();
 render();
 setInterval(tick, 100);
-window.__tb = { ST, DATA, CFG, db };
+window.__tb = { ST, get DATA() { return DATA; }, RAW, CFG, db, workoutsCsv };
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

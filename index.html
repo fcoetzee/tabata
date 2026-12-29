@@ -30,7 +30,14 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 .exRow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--ln); }
 .exRow:last-child { border-bottom: 0; }
 .list .exRow .go { display: flex; gap: 12px; min-height: 44px; }
-.reps { flex: none; display: flex; gap: 4px; }
+.reps, .mins { flex: none; display: flex; gap: 4px; }
+.ctrls { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 14px; padding-bottom: 4px; }
+.exRow, .wkEx { flex-wrap: wrap; }
+.list .mins button { width: 40px; min-height: 40px; padding: 0; justify-content: center; border: 2px solid #3A4350; border-radius: 10px; font-size: 20px; font-weight: 700; }
+.list .mins button:last-child { border-bottom: 2px solid #3A4350; }
+.list .mins button.mv { width: 58px; border-color: transparent; font-size: 17px; flex-direction: column; gap: 0; line-height: 1; }
+.list .mins button.mv small { font-size: 10px; font-weight: 600; color: var(--mu); }
+.list .mins button.mv.chg { color: var(--go); }
 .list .reps button { width: 34px; min-height: 40px; padding: 0; justify-content: center; border: 2px solid #3A4350; border-radius: 10px; font-size: 17px; font-weight: 700; }
 .list .reps button:last-child { border-bottom: 2px solid #3A4350; }
 .list .reps button.def { border-style: dashed; }
@@ -80,6 +87,8 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 .wkRow .go { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; text-align: left; padding: 0; }
 .ghost { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 2px solid #3A4350; border-radius: 12px; background: none; font-size: 15px; font-weight: 700; width: 100%; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+[hidden] { display: none !important; }
 .kv { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--ln); font-size: 15px; gap: 10px; }
 .kv:last-child { border-bottom: 0; }
 .step { display: flex; align-items: center; gap: 10px; }
@@ -102,7 +111,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
   <div class="lab">Workout</div>
   <div class="list" id="wkList"></div>
   <div class="mu" id="cfgLine"></div>
-  <div class="push"><div class="two"><button class="ghost" id="openSet">Settings</button><button class="ghost" id="openHist">History</button></div>
+  <button class="ghost" id="homeDel" hidden></button>
+  <div class="mu" id="homeNote"></div>
+  <div class="push"><div class="three"><button class="ghost" id="openSet">Settings</button><button class="ghost" id="openHist">History</button><button class="ghost" id="homeCsv">Workouts CSV</button></div>
   <button class="big" id="openWk">Open workout ›</button></div>
 </section>
 
@@ -127,8 +138,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 <section id="wk" class="screen run">
   <div class="row"><h1 id="wkName"></h1><span class="mu" id="wkLeft"></span></div>
   <div class="bar"><i id="wkBar"></i></div>
-  <div class="row"><span class="lab">Tick to run · tap to start · reps</span><span class="mu" id="wkTot" style="white-space:nowrap"></span></div>
-  <div class="scroll"><div class="list" id="blkList"></div></div>
+  <div class="row"><span class="lab">Tick to run · tap to start · reps · min</span><span class="mu" id="wkTot" style="white-space:nowrap"></span></div>
+  <div class="scroll"><div class="list" id="blkList"></div>
+    <button class="ghost" id="wkSave" style="margin-top:10px">Save as new workout…</button><div class="mu" id="wkNote" style="margin-top:6px"></div></div>
   <div class="pausedTag">PAUSED</div>
   <div class="ctl"><button id="wkPause" class="main">Start</button><button id="wkSkip">Skip</button><button id="wkDef">Defaults</button><button id="wkUp">Up</button></div>
 </section>
@@ -140,7 +152,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
   <div id="blkName"></div>
   <div class="clock" id="blkClock"></div>
   <div class="pausedTag">PAUSED</div>
-  <div class="lab">Exercises · tap to start · reps</div>
+  <div class="lab">Exercises · tap to start · reps · min</div>
   <div class="scroll"><div class="list" id="exList"></div></div>
   <div class="ctl"><button id="blkPause" class="main">Pause</button><button id="blkSkip">Skip</button><button id="blkDef">Defaults</button><button id="blkUp">Up</button></div>
 </section>

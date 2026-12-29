@@ -18,20 +18,24 @@ export const repKey = (block, ex) => block + '|' + ex;
 
 // All the workout's blocks, each holding only the exercises in it. Empty blocks dropped.
 // e.w maps workout -> repetitions in it: 0 means the sheet's repetitions, x > 0 ("1 (x)" in the sheet) means x.
+// e.wm (optional) maps workout -> minutes per repetition in it ("1 (x, y min)"); absent = the sheet's minutes.
 // pick: the user's rep choices for this workout, repKey -> 0..3 (absent = the workout's own count; 0 = left out).
-// Each exercise gets defReps (the sheet's count, or x from "1 (x)" in the workout column) and reps
-// (the count to run); sheetReps is set when reps differs from the sheet's count.
-export function workoutBlocks(data, workout, cfg = CFG, pick = {}) {
+// mins: the user's minute choices, repKey -> minutes (absent = the workout's own).
+// Each exercise gets defReps/defMin (the workout's own count and minutes) and reps/min (what runs);
+// sheetReps/sheetMin are set when they differ from the sheet's.
+export function workoutBlocks(data, workout, cfg = CFG, pick = {}, mins = {}) {
   return data.blocks
     .map(b => ({
       name: b.name,
       ex: b.ex.filter(e => e.w[workout] != null).map(e => {
         const noTime = e.min == null || e.reps == null || e.pause == null;
         const x = noTime ? { ...e, ...cfg.fallback, noTime: true } : { ...e };
-        const sheet = x.reps;
+        const sheet = x.reps, sheetMin = x.min, k = repKey(b.name, e.name);
         x.defReps = e.w[workout] > 0 ? e.w[workout] : sheet;
-        x.reps = pick[repKey(b.name, e.name)] ?? x.defReps;
-        if (x.reps !== sheet) x.sheetReps = sheet;
+        x.reps = pick[k] ?? x.defReps;
+        x.defMin = e.wm?.[workout] ?? sheetMin;
+        x.min = mins[k] ?? x.defMin;
+        if (x.reps !== sheet || x.min !== sheetMin) { x.sheetReps = sheet; x.sheetMin = sheetMin; }
         return x;
       }),
     }))
@@ -97,6 +101,60 @@ export function ending(s) {
   if (s.kind === 'work') return 'end';
   if (s.kind === 'lead' || s.kind === 'rest') return 'start';
   return null;
+}
+
+// Minutes choices for one exercise: 0.5-min steps.
+export const MIN_STEP = 0.5, MIN_LO = 0.5, MIN_HI = 15;
+export const stepMin = (m, d) => Math.min(MIN_HI, Math.max(MIN_LO, Math.round((m + d * MIN_STEP) / MIN_STEP) * MIN_STEP));
+
+// Effective [reps, minutes] of each exercise in a workout, repKey -> [r, m]; absent = not in it.
+export function workoutCols(data, workout) {
+  const out = {};
+  for (const b of data.blocks) for (const e of b.ex) {
+    if (e.w[workout] == null) continue;
+    out[repKey(b.name, e.name)] = [e.w[workout] > 0 ? e.w[workout] : e.reps, e.wm?.[workout] ?? e.min];
+  }
+  return out;
+}
+// Put saved workouts (custom: name -> { ex: repKey -> [reps, minutes] }) into a copy of the data as
+// workout columns. A saved workout with a sheet workout's name replaces that column.
+export function withCustom(raw, custom) {
+  const data = JSON.parse(JSON.stringify(raw));
+  for (const [name, c] of Object.entries(custom)) {
+    if (!data.workouts.includes(name)) data.workouts.push(name);
+    for (const b of data.blocks) for (const e of b.ex) {
+      const v = c.ex[repKey(b.name, e.name)];
+      delete e.w[name]; if (e.wm) delete e.wm[name];
+      if (!v) continue;
+      e.w[name] = v[0];
+      if (v[1] !== e.min) (e.wm = e.wm || {})[name] = v[1];
+    }
+  }
+  return data;
+}
+export const sameCols = (a, b) => {
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every(k => b[k] && a[k][0] === b[k][0] && a[k][1] === b[k][1]);
+};
+
+// Workouts as CSV, the source build_data.py reads (the same layout it writes to workouts.csv).
+// Row 1: "Tabata workouts", "version N" (the data version the workouts start from), when, app version.
+// Row 2: Block, Exercise, Minutes, Reps, Pause (s), Focus, one column per workout.
+// Workout cell: blank = not in it; 1 = the sheet's reps and minutes; "1 (x)" = x reps; "1 (x, y min)" = x reps of y min.
+const num = v => (v == null ? '' : String(+v));
+export function workoutCell(e, w) {
+  if (e.w[w] == null) return '';
+  const r = e.w[w] > 0 ? e.w[w] : e.reps, m = e.wm?.[w] ?? e.min;
+  if (m !== e.min) return `1 (${r}, ${num(m)} min)`;
+  return r !== e.reps ? `1 (${r})` : '1';
+}
+export function workoutsCsv(data, meta = {}) {
+  const esc = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = [['Tabata workouts', `version ${data.version || 0}`, meta.when || '', meta.app || ''].map(esc).join(',')];
+  rows.push(['Block', 'Exercise', 'Minutes', 'Reps', 'Pause (s)', 'Focus', ...data.workouts].map(esc).join(','));
+  for (const b of data.blocks) for (const e of b.ex)
+    rows.push([b.name, e.name, num(e.min), num(e.reps), num(e.pause), e.focus, ...data.workouts.map(w => workoutCell(e, w))].map(esc).join(','));
+  return rows.join('\n') + '\n';
 }
 
 // Log rows for analysis: one per repetition worked.
