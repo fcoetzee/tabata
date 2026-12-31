@@ -1,11 +1,11 @@
 import {
   CFG, EDIT, repKey, workoutBlocks, timeline, startIndex, total, exerciseIndex, blockLead, skipFrom, skipBlock, ending, logCsv, mmss, minutes,
-  stepMin, workoutCols, withCustom, sameCols, workoutsCsv,
+  stepMin, workoutCols, withCustom, sameCols, workoutsCsv, focusDue,
 } from './core.js';
 import { DATA as RAW } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -78,10 +78,14 @@ const hush = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); 
 // blocks: all of the workout's blocks; on: which are ticked; seg: the ticked ones as timed segments
 // (core.js timeline); i: current segment. view: the screen showing; it follows the segment while
 // running and stays where Up put it while paused.
-const ST = { blocks: [], on: [], seg: [], i: 0, left: 0, endAt: 0, started: false, paused: true, view: 'home', lastBeep: null, sess: null, work: null, last: 0 };
+const ST = { blocks: [], on: [], seg: [], i: 0, left: 0, endAt: 0, started: false, paused: true, view: 'home', lastBeep: null, sess: null, work: null, last: 0, focusSaid: false };
 let wake = null;
 const lockScreen = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } };
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ST.started && !ST.paused) lockScreen(); });
+// Hidden (another app, screen off, closed): pause and keep the place, so the workout can be resumed.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { if (ST.started) { pause(); saveRun(); } }
+  else if (ST.started && !ST.paused) lockScreen();
+});
 
 const cur = () => ST.seg[ST.i];
 const exOf = s => ST.blocks[s.bi].ex[s.ei];
@@ -139,7 +143,40 @@ function endSession() {
   if (!ST.sess) return;
   ST.sess.end = stamp();
   if (!ST.sess.reps.length) db.log = db.log.filter(x => x !== ST.sess);
-  ST.sess = null; save();
+  ST.sess = null; delete db.run; save();
+}
+
+// ---------- resume after the app was closed ----------
+// db.run: where a started workout stands, kept while it runs. Cleared when it ends or is left.
+function saveRun() {
+  if (!ST.started || !ST.sess) { if (db.run) { delete db.run; save(); } return; }
+  const s = cur(), left = ST.paused ? ST.left : Math.max(0, ST.endAt - now());
+  db.run = { workout: db.workout, start: ST.sess.start, seg: { kind: s.kind, bi: s.bi, ei: s.ei, rep: s.rep }, left,
+    block: ST.blocks[s.bi] ? ST.blocks[s.bi].name : '', ex: s.ei != null ? exOf(s).name : '', work: ST.work, segWall: ST.segWall, at: stamp() };
+  save();
+}
+const runSess = r => db.log.find(x => x.start === r.start);
+function resumeRun() {
+  const r = db.run;
+  db.workout = r.workout; build();
+  const j = ST.seg.findIndex(t => t.kind === r.seg.kind && t.bi === r.seg.bi && t.ei === r.seg.ei && t.rep === r.seg.rep);
+  ST.i = j < 0 ? startIndex(ST.seg) : j;
+  ST.left = j < 0 ? cur().dur : Math.min(r.left, cur().dur);
+  ST.sess = runSess(r); ST.work = j >= 0 && cur().kind === 'work' ? r.work : null;
+  ST.started = true; ST.paused = true; ST.lastBeep = null; ST.focusSaid = !!(r.work && r.work.focusSaid);
+  ST.segWall = r.segWall || Date.now();
+  ST.view = viewFor(cur());
+  delete db.run;
+  audio(); lockScreen(); resume();
+}
+function closeRun() {   // end the interrupted workout and keep what was done in History
+  const r = db.run, ss = runSess(r);
+  if (ss) {
+    if (r.work) ss.reps.push({ block: r.work.block, ex: r.work.ex, rep: r.work.rep, planned: r.work.planned, worked: Math.round(r.work.worked), done: false, at: r.at });
+    ss.end = r.at;
+    if (!ss.reps.length) db.log = db.log.filter(x => x !== ss);
+  }
+  delete db.run; save(); render();
 }
 
 // ---------- running ----------
@@ -149,7 +186,7 @@ function enter(i, { byButton = false } = {}) {
   ST.i = i;
   const s = cur();
   const dur = byButton && s.kind === 'lead' ? Math.min(s.dur, CFG.leadIn) : s.dur;
-  ST.left = dur; ST.endAt = now() + dur; ST.lastBeep = null;
+  ST.left = dur; ST.endAt = now() + dur; ST.lastBeep = null; ST.focusSaid = false; ST.segWall = Date.now();
   if (!ST.paused) ST.view = viewFor(s);
   const b = ST.blocks[s.bi];
   if (s.kind === 'block') {
@@ -160,7 +197,7 @@ function enter(i, { byButton = false } = {}) {
     const e = exOf(s);
     if (byButton || s.ei > 0) speak(`${byButton && s.ei === 0 ? b.name + '. ' : ''}${e.name}.${e.focus ? ' Focus on ' + e.focus + '.' : ''}`);
   } else if (s.kind === 'work') {
-    ST.work = { block: b.name, ex: exOf(s).name, rep: s.rep, planned: s.dur, worked: 0 };
+    ST.work = { block: b.name, ex: exOf(s).name, rep: s.rep, planned: s.dur, worked: 0, wall: Date.now() };
   } else if (s.kind === 'rest') speak('Rest.');
   else if (s.kind === 'done') {
     speak('Workout complete.');
@@ -185,6 +222,21 @@ function resume() {
   if (!ST.started) return go(ST.i);
   ST.paused = false; ST.endAt = now() + ST.left; ST.view = viewFor(cur());
   render();
+}
+// Done: this rep counts as done now, credited with the clock time since it (or its get-ready) began,
+// time in another app included (the Go/No-Go exercise). Then on as if its timer had run out.
+function complete() {
+  if (!ST.started) return;
+  const s = cur();
+  if (!s || s.kind === 'block' || s.kind === 'done') return;
+  const b = ST.blocks[s.bi], e = exOf(s);
+  const wall = (Date.now() - (ST.work ? ST.work.wall : ST.segWall)) / 1000;
+  if (ST.work) { ST.work.worked = Math.max(ST.work.worked, wall); closeWork(true); }
+  else if (ST.sess) { ST.sess.reps.push({ block: b.name, ex: e.name, rep: s.rep, planned: Math.round(e.min * 60), worked: Math.round(wall), done: true, at: stamp() }); save(); }
+  const w = ST.seg.findIndex(t => t.kind === 'work' && t.bi === s.bi && t.ei === s.ei && t.rep === s.rep);
+  audio(); bell('end');
+  ST.paused = false;
+  enter(w < 0 ? skipFrom(ST.seg, ST.i) : w + 1);
 }
 function skip() {
   const j = ST.view === 'ex' ? skipFrom(ST.seg, ST.i) : skipBlock(ST.seg, ST.i);
@@ -215,6 +267,11 @@ function tick() {
     if (ST.work) ST.work.worked += dt;
     const s = cur(), left = ST.endAt - t, end = ending(s);
     ST.left = left;
+    if (s.kind === 'work' && focusDue(s.dur - left, left, CFG.focusAt, ST.focusSaid)) {
+      ST.focusSaid = true; if (ST.work) ST.work.focusSaid = true;
+      const f = exOf(s).focus; if (f) speak('Focus on ' + f + '.');
+    }
+    if (t - (ST.savedAt || 0) > 2) { ST.savedAt = t; saveRun(); }
     const whole = Math.ceil(left);
     if (end && whole >= 1 && whole <= CFG.beeps && whole !== ST.lastBeep) { ST.lastBeep = whole; beep(); }
     if (left <= 0) {
@@ -243,6 +300,9 @@ function renderHome() {
   }).join(''));
   $('homeDel').hidden = !db.custom[db.workout];
   $('homeDel').textContent = RAW.workouts.includes(db.workout) ? `Undo phone changes to ${db.workout}` : `Delete ${db.workout}`;
+  const r = db.run;
+  $('resumeBox').hidden = !r;
+  if (r) $('resumeLine').textContent = `${r.workout} · ${r.block}${r.ex ? ' · ' + r.ex : ''} · ${+r.at.slice(8, 10)} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+r.at.slice(5, 7) - 1]} ${r.at.slice(11, 16)}`;
   $('cfgLine').textContent = `Gap between blocks ${CFG.blockPause} s · get ready ${CFG.leadIn} s after a button · beeps in the last ${CFG.beeps} s`;
 }
 function renderSettings() {
@@ -309,7 +369,8 @@ function render() {
   $('exClock').textContent = s.kind === 'lead' && ST.left <= 60 ? String(Math.max(0, Math.ceil(ST.left))) : mmss(ST.left);
   $('exName').textContent = e.name;
   $('exFocus').textContent = e.focus;
-  $('exRep').innerHTML = `Rep ${s.rep} of ${e.reps} · ${mmss(e.min * 60)} each${e.sheetReps ? ` (normally ${e.sheetReps} × ${mmss(e.sheetMin * 60)})` : ''}` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
+  $('exRepBig').textContent = `Rep ${s.rep}/${e.reps}`;
+  $('exRep').innerHTML = `${mmss(e.min * 60)} each${e.sheetReps ? ` (normally ${e.sheetReps} × ${mmss(e.sheetMin * 60)})` : ''}` + (e.noTime ? ' · <span class="flag">timing not set in sheet</span>' : '');
   $('exNext').textContent = s.kind === 'work' && s.rep < e.reps ? `Then rest ${e.pause} s` : s.kind === 'work' ? `Next: ${nextName()}` : '';
   $('exPause').textContent = ST.paused ? 'Resume' : 'Pause';
 }
@@ -414,7 +475,7 @@ $('homeCsv').onclick = () => download(`tabata-workouts-v${RAW.version || 0}-${st
 $('homeDel').onclick = deleteCustom;
 $('wkSave').onclick = saveAs;
 $('wkList').addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; db.workout = b.dataset.w; save(); renderHome(); });
-$('openWk').onclick = () => { $('wkNote').textContent = ''; openWorkout(); };
+$('openWk').onclick = () => { if (db.run) closeRun(); $('wkNote').textContent = ''; openWorkout(); };
 $('openSet').onclick = () => { ST.view = 'set'; render(); };
 $('openHist').onclick = () => { ST.view = 'hist'; $('histNote').textContent = ''; render(); };
 $('setBack').onclick = $('histBack').onclick = () => { ST.view = 'home'; render(); };
@@ -461,10 +522,13 @@ $('blkDef').onclick = () => defaults(cur().bi);
 for (const v of ['wk', 'blk', 'ex']) {
   $(v + 'Pause').onclick = () => { audio(); ST.paused ? resume() : pause(); };
   $(v + 'Skip').onclick = skip;
+  if ($(v + 'Done')) $(v + 'Done').onclick = complete;
   $(v + 'Up').onclick = up;
 }
 $('doneBack').onclick = () => { ST.view = 'home'; render(); };
-window.addEventListener('pagehide', () => { if (ST.sess) { closeWork(false); ST.sess.end = stamp(); save(); } });
+window.addEventListener('pagehide', () => { if (ST.started) { pause(); saveRun(); } });
+$('resumeGo').onclick = resumeRun;
+$('resumeEnd').onclick = closeRun;
 ST.last = now();
 render();
 setInterval(tick, 100);

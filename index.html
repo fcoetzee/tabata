@@ -59,6 +59,9 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 .clock { font-size: 30vw; font-weight: 800; line-height: 1; letter-spacing: -.03em; text-align: center; font-variant-numeric: tabular-nums; }
 #blk .clock { font-size: 18vw; }
 .phase { font-size: 15px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; text-align: center; }
+.repBig { font-size: 40px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.resume { border: 2px solid var(--go, #FF9F2E); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.resume .nm { font-size: 18px; font-weight: 700; }
 .exName { font-size: 42px; font-weight: 800; text-align: center; line-height: 1.15; }
 .focus { font-size: 30px; font-weight: 600; text-align: center; line-height: 1.25; }
 #exList .nm { font-size: 19px; }
@@ -108,6 +111,11 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 <!-- 1. choose a workout -->
 <section id="home" class="screen on">
   <div class="row"><h1>Tabata</h1><span class="mu">Fencing workouts · <b id="appVer"></b></span></div>
+  <div class="resume" id="resumeBox" hidden>
+    <div class="lab">Unfinished workout</div>
+    <div class="nm" id="resumeLine"></div>
+    <div class="two"><button class="big" id="resumeGo">Resume</button><button class="ghost" id="resumeEnd">End and save</button></div>
+  </div>
   <div class="lab">Workout</div>
   <div class="list" id="wkList"></div>
   <div class="mu" id="cfgLine"></div>
@@ -165,12 +173,13 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
     <div class="phase" id="exPhase"></div>
     <div class="clock" id="exClock"></div>
     <div class="pausedTag">PAUSED</div>
+    <div class="repBig" id="exRepBig"></div>
     <div class="exName" id="exName"></div>
     <div class="focus" id="exFocus"></div>
     <div class="mu" style="text-align:center" id="exRep"></div>
     <div class="mu" style="text-align:center" id="exNext"></div>
   </div>
-  <div class="ctl"><button id="exPause" class="main">Pause</button><button id="exSkip">Skip exercise</button><button id="exUp">Up</button></div>
+  <div class="ctl"><button id="exPause" class="main">Pause</button><button id="exDone">Done</button><button id="exSkip">Skip</button><button id="exUp">Up</button></div>
 </section>
 
 <!-- 5. done -->

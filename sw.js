@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION with every upload (and APP_VERSION in app.js) so phones pick up the new files.
-const VERSION = 'tabata-16';
+const VERSION = 'tabata-17';
 const FILES = ['./', 'index.html', 'app.js', 'core.js', 'data.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

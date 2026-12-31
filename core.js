@@ -4,6 +4,7 @@ export const CFG = {
   blockPause: 30,   // s; from the end of a block's last exercise to work in the next block (block screen + get ready)
   leadIn: 10,       // s; get-ready countdown after any button (Start, tap, Skip) and before a block's first exercise
   beeps: 5,         // beeps in the last seconds before a bell
+  focusAt: 30,      // s into each rep: say the focus again (0 = off; skipped when under 12 s of the rep would be left)
   // Used when the sheet gives no timing for an exercise (flagged on screen).
   fallback: { min: 1.5, reps: 2, pause: 20 },
 };
@@ -12,9 +13,13 @@ export const EDIT = [
   ['blockPause', 'Gap between blocks', 15, 180, 5, 's'],
   ['leadIn', 'Get ready after a button', 5, 30, 1, 's'],
   ['beeps', 'Beeps before a bell', 0, 10, 1, ''],
+  ['focusAt', 'Focus reminder into each rep', 0, 120, 5, 's'],
 ];
 
 export const repKey = (block, ex) => block + '|' + ex;
+
+// Say the focus again now? elapsed and left in s of the current work rep; said: already said this rep.
+export const focusDue = (elapsed, left, at, said) => !said && at > 0 && elapsed >= at && left >= 12;
 
 // All the workout's blocks, each holding only the exercises in it. Empty blocks dropped.
 // e.w maps workout -> repetitions in it: 0 means the sheet's repetitions, x > 0 ("1 (x)" in the sheet) means x.
