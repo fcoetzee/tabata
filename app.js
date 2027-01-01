@@ -5,7 +5,7 @@ import {
 import { DATA as RAW } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -30,6 +30,18 @@ loadData();
 db.workout = DATA.workouts.includes(db.workout) ? db.workout : DATA.workouts[0];
 db.cfg = db.cfg || {};
 db.log = db.log || [];    // sessions: { start, end, workout, blocks, reps: [{ block, ex, rep, planned, worked, done, at }] }
+// One-time repair: the 30 Dec 2026 Long-FW workout was split in two when the app lost it on the
+// switch to Go/No-Go (before v17's resume). Join the 19:07 part onto the 18:28 one.
+{
+  const a = db.log.find(x => x.start === '2026-12-30 18:28:56' && x.workout === 'Long-FW');
+  const b = db.log.find(x => x.start === '2026-12-30 19:07:09' && x.workout === 'Long-FW');
+  if (a && b) {
+    a.reps = a.reps.concat(b.reps); a.end = b.end || a.end;
+    if (Array.isArray(a.blocks) && Array.isArray(b.blocks)) a.blocks = [...new Set(a.blocks.concat(b.blocks))];
+    db.log = db.log.filter(x => x !== b);
+    try { localStorage.setItem(LS, JSON.stringify(db)); } catch { /* storage full or blocked */ }
+  }
+}
 const DEFAULTS = { ...CFG };
 for (const [k] of EDIT) if (Number.isFinite(db.cfg[k])) CFG[k] = db.cfg[k];
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(db)); } catch { /* storage full or blocked */ } };
