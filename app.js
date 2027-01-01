@@ -5,7 +5,7 @@ import {
 import { DATA as RAW } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v18';
+const APP_VERSION = 'v19';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -198,6 +198,7 @@ function enter(i, { byButton = false } = {}) {
   ST.i = i;
   const s = cur();
   const dur = byButton && s.kind === 'lead' ? Math.min(s.dur, CFG.leadIn) : s.dur;
+  const prevWall = ST.segWall;
   ST.left = dur; ST.endAt = now() + dur; ST.lastBeep = null; ST.focusSaid = false; ST.segWall = Date.now();
   if (!ST.paused) ST.view = viewFor(s);
   const b = ST.blocks[s.bi];
@@ -209,7 +210,10 @@ function enter(i, { byButton = false } = {}) {
     const e = exOf(s);
     if (byButton || s.ei > 0) speak(`${byButton && s.ei === 0 ? b.name + '. ' : ''}${e.name}.${e.focus ? ' Focus on ' + e.focus + '.' : ''}`);
   } else if (s.kind === 'work') {
-    ST.work = { block: b.name, ex: exOf(s).name, rep: s.rep, planned: s.dur, worked: 0, wall: Date.now() };
+    // from: when this rep's get-ready or rest began, so Done credits time away (another app) even
+    // if the rep itself started just before Done was pressed.
+    const p = ST.seg[i - 1], from = p && (p.kind === 'lead' || p.kind === 'rest') && p.bi === s.bi && prevWall ? prevWall : Date.now();
+    ST.work = { block: b.name, ex: exOf(s).name, rep: s.rep, planned: s.dur, worked: 0, wall: Date.now(), from };
   } else if (s.kind === 'rest') speak('Rest.');
   else if (s.kind === 'done') {
     speak('Workout complete.');
@@ -242,7 +246,7 @@ function complete() {
   const s = cur();
   if (!s || s.kind === 'block' || s.kind === 'done') return;
   const b = ST.blocks[s.bi], e = exOf(s);
-  const wall = (Date.now() - (ST.work ? ST.work.wall : ST.segWall)) / 1000;
+  const wall = (Date.now() - (ST.work ? ST.work.from || ST.work.wall : ST.segWall)) / 1000;
   if (ST.work) { ST.work.worked = Math.max(ST.work.worked, wall); closeWork(true); }
   else if (ST.sess) { ST.sess.reps.push({ block: b.name, ex: e.name, rep: s.rep, planned: Math.round(e.min * 60), worked: Math.round(wall), done: true, at: stamp() }); save(); }
   const w = ST.seg.findIndex(t => t.kind === 'work' && t.bi === s.bi && t.ei === s.ei && t.rep === s.rep);
