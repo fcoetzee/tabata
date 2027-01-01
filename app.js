@@ -5,7 +5,7 @@ import {
 import { DATA as RAW } from './data.js';
 
 const $ = id => document.getElementById(id);
-const APP_VERSION = 'v17';
+const APP_VERSION = 'v18';
 const LS = 'tabata.v1';
 let db;
 try { db = JSON.parse(localStorage.getItem(LS)) || {}; } catch { db = {}; }
@@ -79,12 +79,24 @@ const hush = () => { if ('speechSynthesis' in window) speechSynthesis.cancel(); 
 // (core.js timeline); i: current segment. view: the screen showing; it follows the segment while
 // running and stays where Up put it while paused.
 const ST = { blocks: [], on: [], seg: [], i: 0, left: 0, endAt: 0, started: false, paused: true, view: 'home', lastBeep: null, sess: null, work: null, last: 0, focusSaid: false };
-let wake = null;
-const lockScreen = async () => { try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; } };
+// Keep the screen on for the whole of a started workout, paused included. Android drops the lock
+// whenever the app is hidden (and may drop it on its own): take it again on return and on every
+// Start/Resume. If the phone refuses (e.g. Battery saver), say so on screen.
+let wake = null, wakeNote = '';
+async function lockScreen() {
+  if (!ST.started || document.visibilityState !== 'visible' || (wake && !wake.released)) return;
+  if (!('wakeLock' in navigator)) { wakeNote = 'Screen may sleep: this browser cannot keep it on'; return; }
+  try {
+    wake = await navigator.wakeLock.request('screen'); wakeNote = '';
+    wake.addEventListener('release', () => { if (ST.started) setTimeout(lockScreen, 1000); });
+  } catch { wake = null; wakeNote = 'Screen may sleep: turn off Battery saver'; }
+  render();
+}
+function unlockScreen() { const w = wake; wake = null; if (w) w.release().catch(() => {}); }
 // Hidden (another app, screen off, closed): pause and keep the place, so the workout can be resumed.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { if (ST.started) { pause(); saveRun(); } }
-  else if (ST.started && !ST.paused) lockScreen();
+  else if (ST.started) lockScreen();
 });
 
 const cur = () => ST.seg[ST.i];
@@ -203,7 +215,7 @@ function enter(i, { byButton = false } = {}) {
     speak('Workout complete.');
     endSession();
     ST.started = false; ST.paused = true; ST.view = 'done';
-    if (wake) wake.release().catch(() => {});
+    unlockScreen();
   }
   render();
 }
@@ -221,7 +233,7 @@ function pause() {
 function resume() {
   if (!ST.started) return go(ST.i);
   ST.paused = false; ST.endAt = now() + ST.left; ST.view = viewFor(cur());
-  render();
+  lockScreen(); render();
 }
 // Done: this rep counts as done now, credited with the clock time since it (or its get-ready) began,
 // time in another app included (the Go/No-Go exercise). Then on as if its timer had run out.
@@ -256,7 +268,7 @@ function up() {
       return;
     }
     ST.leaveAt = 0; $('wkUp').textContent = 'Up';
-    pause(); endSession(); ST.started = false; ST.view = 'home'; hush();
+    pause(); endSession(); ST.started = false; ST.view = 'home'; hush(); unlockScreen();
   }
   render();
 }
@@ -366,6 +378,7 @@ function render() {
   $('exPos').textContent = `${b.name} · ${s.ei + 1} of ${b.ex.length}`;
   $('exLeft').textContent = left; $('exBar').style.width = frac * 100 + '%';
   $('exPhase').textContent = s.kind === 'lead' ? 'Get ready' : s.kind === 'work' ? 'Work' : 'Rest';
+  $('exWake').textContent = wakeNote; $('exWake').hidden = !wakeNote;
   $('exClock').textContent = s.kind === 'lead' && ST.left <= 60 ? String(Math.max(0, Math.ceil(ST.left))) : mmss(ST.left);
   $('exName').textContent = e.name;
   $('exFocus').textContent = e.focus;
